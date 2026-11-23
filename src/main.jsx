@@ -9,6 +9,7 @@ import "./workspace.css";
 import "./premium.css";
 import "./dashboard-redesign.css";
 import "./refinement.css";
+import "./mobile.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

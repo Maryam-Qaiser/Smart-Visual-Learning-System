@@ -1,0 +1,88 @@
+/* Mobile responsiveness layer — loaded last so it can refine earlier rules.
+   Scope: touch devices and narrow viewports only; desktop is unchanged. */
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+img, svg, video, canvas { max-width: 100%; }
+
+/* Tap highlight + faster taps on interactive controls */
+a, button, [role="tab"], select, summary { -webkit-tap-highlight-color: rgba(181,139,245,.18); touch-action: manipulation; }
+
+/* Comfortable touch targets on coarse pointers (WCAG 2.5.8 / Apple HIG ~44px) */
+@media (pointer: coarse) {
+  .cg-zoom button, .ve-controls button, .ve-zoom button { width: 40px; height: 40px; }
+  .ve-play, .ve-controls select { min-height: 40px; }
+  .cg-search, .ws-concept-search { min-height: 44px; }
+  .app-mobile-brand { display: inline-flex; align-items: center; min-height: 44px; }
+  .svls-view-all, .svls-progress-link { min-height: 44px; }
+  /* inline text links in auth forms */
+  .auth-card a { display: inline-block; padding: 12px 2px; }
+  .auth-card p a { padding: 10px 2px; }
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  /* 16px inputs stop iOS Safari zooming the page on focus */
+  input, select, textarea,
+  .ws-concept-search input, .cg-search input,
+  .dashboard-search input, .dashboard-select select { font-size: 16px !important; }
+
+  /* Workspace tool tabs: equal-width segmented control instead of a clipped scroller */
+  .ws-adaptive .ws-tools {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible; width: 100%;
+  }
+  .ws-adaptive .ws-tools button {
+    justify-content: center; gap: 7px;
+    min-height: 48px; padding: 8px 6px; text-align: center; white-space: normal; line-height: 1.15;
+  }
+  .ws-adaptive .ws-tools button span { font-size: 12.5px; }
+
+  /* Workspace header actions go full-width */
+  .ws-actions { width: 100%; }
+  .ws-actions .btn { width: 100%; justify-content: center; }
+
+  /* Concept-map cycle diagram: let nodes grow rather than clip their text */
+  .ve-cycle-node { max-height: none; overflow: visible; width: 42%; }
+  .ve-cycle { height: 430px; }
+
+  /* Tall stage no longer forced to a full screen on short phones */
+  .ws-adaptive .ws-stage,
+  .ws-adaptive .ws-grid.is-focused .ws-stage { min-height: 0; }
+
+  /* Sticky side panels become normal flow on mobile */
+  .ws-adaptive .ws-side, .ws-adaptive .ws-explain { position: static; max-height: none; }
+
+  /* Stack button groups, keep them thumb-sized */
+  .actions .btn, .dashboard-header-actions .btn { min-height: 48px; }
+}
+
+/* Very small phones (≤360px) */
+@media (max-width: 360px) {
+  .wrap { width: calc(100% - 24px); }
+  .herotext h1 { font-size: clamp(2rem, 10.5vw, 2.4rem); }
+  .actions { flex-direction: column; }
+  .actions .btn { width: 100%; }
+  .statsgrid, .dashboard-stats { gap: 8px; }
+  .ws-adaptive .ws-tools button span { font-size: 12px; }
+  .auth-card { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Short landscape phones: don't force full-height heroes/pages */
+@media (max-height: 480px) and (orientation: landscape) {
+  .auth-page, .how-page, .settings-page { min-height: 0; }
+  .app-application, .app-sidebar { min-height: 100dvh; }
+}
+
+/* Notch / home-indicator safe areas */
+@supports (padding: max(0px)) {
+  .app-topbar, .public-header { padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+  .app-sidebar { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .footer, footer { padding-bottom: max(0px, env(safe-area-inset-bottom)); }
+}
+
+/* Dynamic viewport units so mobile browser chrome doesn't clip content */
+@supports (height: 100dvh) {
+  .auth-page { min-height: calc(100dvh - 150px); }
+  .app-application { min-height: 100dvh; }
+}

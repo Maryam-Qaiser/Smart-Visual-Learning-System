@@ -1,22 +1,10 @@
-# Frontend
 node_modules/
 dist/
-
-# Environment variables
 .env
-.env.*
-!.env.example
-
-# Python
+backend/.env
+backend/data/
+.venv/
 __pycache__/
 *.py[cod]
-venv/
-.venv/
-
-# IDE
-.vscode/
-.idea/
-
-# System
-.DS_Store
-Thumbs.db
+.pytest_cache/
+.npm-cache/
