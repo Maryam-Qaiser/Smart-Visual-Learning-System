@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { BookOpen, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, UploadCloud, X, Flame, Sparkles } from "lucide-react";
 import { getActivityEvents, getQuizAttempts, setDashboardScope } from "../lib/dashboardStore.js";
@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthContext.jsx";
 import { formatDisplayName } from "../lib/displayName.js";
 import { pageVariants } from "./motion.jsx";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 const ITEMS = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -177,14 +178,14 @@ export default function AppLayout() {
                   )}
                   onClick={() => setMenu(false)}
                 >
-                  <Icon size={17} /><span className="nav-label">{label}</span>
+                  <span className="nav-icon" aria-hidden="true"><Icon size={17} /></span><span className="nav-label">{label}</span>
                 </NavLink>
               ))}
             </nav>
             <small className="sidebar-label sidebar-learning-label">YOUR LEARNING</small>
             <nav aria-label="Your learning navigation">
               <NavLink to="/my-learning" title={collapsed ? "My Learning" : undefined} data-tooltip="My Learning" aria-label="My Learning" className={({ isActive }) => isActive ? "active" : ""} onClick={() => setMenu(false)}>
-                <BookOpen size={17} /><span className="nav-label">My Learning</span>
+                <span className="nav-icon" aria-hidden="true"><BookOpen size={17} /></span><span className="nav-label">My Learning</span>
               </NavLink>
             </nav>
             <SidebarStreak ownerUid={user?.uid} />
@@ -212,6 +213,7 @@ export default function AppLayout() {
             </button>
             <Link className="app-mobile-brand" to="/dashboard">SVLS</Link>
             <div className="app-topbar-context">{current}</div>
+            <ThemeToggle compact />
             <div className="app-user-menu">
               <span className="app-avatar">{shownName.slice(0, 1).toUpperCase()}</span>
               <span className="app-user-name">{shownName}</span>
@@ -233,7 +235,9 @@ export default function AppLayout() {
                 animate="animate"
                 exit="exit"
               >
-                <Outlet />
+                <Suspense fallback={<div className="route-loading" role="status">Opening your learning space…</div>}>
+                  <Outlet />
+                </Suspense>
               </motion.div>
             </AnimatePresence>
           </main>

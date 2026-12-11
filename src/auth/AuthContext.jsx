@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  readSession, refreshIdToken, sendPasswordReset, signInFirebase, signOutFirebase,
+  readSession, refreshIdToken, sendPasswordReset, signInFirebase, signOutFirebase, updateFirebaseDisplayName, writeSession,
   signUpFirebase, firebaseConfigured, SESSION_STORAGE_KEY,
 } from "./firebaseRest.js";
 import { ApiError, apiRequest } from "../lib/api.js";
@@ -46,11 +46,37 @@ export function AuthProvider({ children }) {
         try { detail = (await response.json()).detail || ""; } catch { /* profile is optional */ }
         throw new ApiError(detail || `Account profile request failed (${response.status}).`, response.status);
       }
-      const profile = await response.json();
+      let profile = await response.json();
       if (sessionRef.current?.localId !== expectedUid) return null;
       if (!profile || profile.uid !== expectedUid) throw new ApiError("The account service returned a profile that does not match this sign-in.", 502);
-      setUser({ ...firebaseUser(expectedSession), ...profile, uid: expectedUid });
-      setProfileStatus("ready");
+
+      const pendingProfileName = expectedSession.pendingProfileName;
+      let pendingSync = false;
+      if (pendingProfileName) {
+        try {
+          profile = await apiRequest("/api/users/profile", {
+            method: "PUT",
+            body: JSON.stringify({ full_name: pendingProfileName, profile_image: profile.profile_image || null }),
+          });
+          if (sessionRef.current?.localId !== expectedUid) return null;
+          const storedSession = readSession();
+          if (storedSession?.localId === expectedUid && storedSession.pendingProfileName === pendingProfileName) {
+            const syncedSession = { ...storedSession };
+            delete syncedSession.pendingProfileName;
+            writeSession(syncedSession);
+            setCurrentSession(syncedSession);
+          }
+        } catch (error) {
+          if (sessionRef.current?.localId !== expectedUid) return null;
+          pendingSync = true;
+          profile = { ...profile, full_name: pendingProfileName };
+          setProfileError("Your name is saved to Firebase and will sync with SVLS when the account service is available.");
+        }
+      }
+
+      const latestSession = readSession() || expectedSession;
+      setUser({ ...firebaseUser(latestSession), ...profile, uid: expectedUid });
+      setProfileStatus(pendingSync ? "unavailable" : "ready");
       return profile;
     } catch (error) {
       if (sessionRef.current?.localId !== expectedUid) return null;
@@ -59,7 +85,7 @@ export function AuthProvider({ children }) {
       setProfileStatus("unavailable");
       return null;
     }
-  }, []);
+  }, [setCurrentSession]);
 
   const restoreSession = useCallback(async () => {
     setSessionError("");
@@ -147,13 +173,63 @@ export function AuthProvider({ children }) {
   const retryProfile = useCallback(async () => Boolean(await loadProfile(sessionRef.current)), [loadProfile]);
 
   const updateProfile = useCallback(async (full_name, profile_image) => {
-    const profile = await apiRequest("/api/users/profile", {
-      method: "PUT",
-      body: JSON.stringify({ full_name, profile_image }),
-    });
-    setUser((current) => ({ ...current, ...profile, uid: profile.uid || current?.uid }));
-    return profile;
-  }, []);
+    const cleanName = String(full_name || "").trim();
+    if (!cleanName || cleanName.length > 160) throw new Error("Enter a name with 1 to 160 characters.");
+
+    let profile;
+    try {
+      profile = await apiRequest("/api/users/profile", {
+        method: "PUT",
+        body: JSON.stringify({ full_name: cleanName, profile_image }),
+      });
+    } catch (apiError) {
+      // Keep the name usable when the API or database is temporarily unavailable.
+      // The pending value is stored in the signed-in session and retried by loadProfile.
+      if (apiError.status !== 0 && apiError.status < 500) throw apiError;
+      let firebaseSession;
+      try {
+        firebaseSession = await updateFirebaseDisplayName(cleanName);
+      } catch (firebaseError) {
+        throw new Error(`SVLS could not save your name. Account service: ${apiError.message} Firebase: ${firebaseError.message}`);
+      }
+
+      const pendingSession = { ...firebaseSession, displayName: cleanName, pendingProfileName: cleanName };
+      writeSession(pendingSession);
+      setCurrentSession(pendingSession);
+      setUser((current) => ({
+        ...firebaseUser(pendingSession),
+        ...current,
+        full_name: cleanName,
+        profile_image: profile_image ?? current?.profile_image ?? null,
+      }));
+      setProfileStatus("unavailable");
+      setProfileError("Your name is saved to Firebase and will sync with SVLS when the account service is available.");
+      return { uid: pendingSession.localId, email: pendingSession.email, full_name: cleanName, profile_image, syncPending: true };
+    }
+
+    let firebaseSyncError = null;
+    try {
+      const firebaseSession = await updateFirebaseDisplayName(cleanName);
+      const syncedSession = { ...firebaseSession };
+      delete syncedSession.pendingProfileName;
+      writeSession(syncedSession);
+      setCurrentSession(syncedSession);
+    } catch (error) {
+      firebaseSyncError = error;
+    }
+
+    const storedSession = readSession();
+    if (storedSession?.pendingProfileName) {
+      const syncedSession = { ...storedSession };
+      delete syncedSession.pendingProfileName;
+      writeSession(syncedSession);
+      setCurrentSession(syncedSession);
+    }
+    setUser((current) => ({ ...current, ...profile, full_name: cleanName, uid: profile.uid || current?.uid }));
+    setProfileStatus("ready");
+    setProfileError("");
+    return { ...profile, full_name: cleanName, firebaseSyncPending: Boolean(firebaseSyncError) };
+  }, [setCurrentSession]);
 
   const value = useMemo(() => ({
     user, session, authenticated: Boolean(session?.localId), loading, profileStatus,

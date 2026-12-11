@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bookmark, Check, ChevronLeft, ChevronRight, Flame, Shuffle, X } from "lucide-react";
 import ProgressRing from "../ProgressRing.jsx";
-import { saveQuizAttempt } from "../../lib/dashboardStore.js";
+import { flashcardId, getFlashcardBookmarks, saveFlashcardBookmarks, saveQuizAttempt } from "../../lib/dashboardStore.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { apiConfigured, apiRequest } from "../../lib/api.js";
 import { useDocument } from "../../lib/DocumentContext.jsx";
@@ -11,13 +11,16 @@ import { useDocument } from "../../lib/DocumentContext.jsx";
 export default function QuizTool({ analysis }) {
   const { user } = useAuth();
   const { reportSyncWarning } = useDocument();
-  const cards = analysis.flashcards; const questions = analysis.questions;
+  const cards = analysis.flashcards || []; const questions = analysis.questions || [];
   const [flip, setFlip] = useState(false); const [cardIndex, setCardIndex] = useState(0);
   const [qi, setQi] = useState(0); const [choice, setChoice] = useState(""); const [score, setScore] = useState(0);
   const [answered, setAnswered] = useState(false); const [complete, setComplete] = useState(false); const [streak, setStreak] = useState(0);
-  const [cardOrder, setCardOrder] = useState(() => cards.map((_, i) => i)); const [marked, setMarked] = useState(() => new Set()); const [wrong, setWrong] = useState([]);
+  const [cardOrder, setCardOrder] = useState(() => cards.map((_, i) => i)); const [marked, setMarked] = useState(() => new Set()); const markedRef = useRef(marked); const [bookmarkBusy, setBookmarkBusy] = useState(false); const [bookmarkLoading, setBookmarkLoading] = useState(false); const [bookmarkMessage, setBookmarkMessage] = useState(""); const [wrong, setWrong] = useState([]);
   const [responses, setResponses] = useState([]); const quizRun = useRef(0); const recordedRun = useRef("");
   const card = cards[cardOrder[cardIndex]];
+  const currentCardId = card ? flashcardId(card) : "";
+  const ownerUid = analysis.ownerUid || user?.uid || null;
+  const canSyncBookmarks = Boolean(user?.uid && ownerUid === user.uid && apiConfigured && analysis.source === "document" && analysis.remoteSynced && analysis.documentId);
   const timer = useRef(0); useEffect(() => () => clearTimeout(timer.current), []);
   const q = questions[qi]; const total = questions.length;
   const progress = complete ? 100 : total ? ((qi + (answered ? 1 : 0)) / total) * 100 : 0;
@@ -26,6 +29,78 @@ export default function QuizTool({ analysis }) {
   const restart = () => { quizRun.current += 1; setStreak(0); setQi(0); setChoice(""); setScore(0); setResponses([]); setWrong([]); setAnswered(false); setComplete(false); };
   const move = (d) => { const change = () => setCardIndex((v) => (v + d + cards.length) % cards.length); clearTimeout(timer.current); if (flip) { setFlip(false); timer.current = setTimeout(change, 320); } else change(); };
   const shuffle = () => { setFlip(false); setCardIndex(0); setCardOrder((current) => { const next = [...current]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }); };
+
+  useEffect(() => {
+    if (analysis.source !== "document" || !analysis.documentId) return undefined;
+    let active = true;
+    const validIds = new Set(cards.map(flashcardId));
+    const localIds = getFlashcardBookmarks(analysis.documentId, ownerUid).filter((id) => validIds.has(id));
+    const localSet = new Set(localIds);
+    markedRef.current = localSet;
+    setMarked(localSet);
+    setBookmarkMessage("");
+    if (!canSyncBookmarks) return () => { active = false; };
+    setBookmarkLoading(true);
+    apiRequest(`/api/documents/${encodeURIComponent(analysis.documentId)}/flashcard-bookmarks`).then(async (result) => {
+      if (!active) return;
+      const storedRemoteIds = Array.isArray(result?.card_ids) ? result.card_ids : [];
+      const remoteIds = storedRemoteIds.filter((id) => validIds.has(id));
+      const merged = new Set([...localIds, ...remoteIds]);
+      const ids = [...merged];
+      const browserSaved = saveFlashcardBookmarks(analysis.documentId, ids, ownerUid);
+      markedRef.current = merged;
+      setMarked(merged);
+      if (ids.some((id) => !remoteIds.includes(id)) || storedRemoteIds.some((id) => !validIds.has(id))) {
+        try {
+          await apiRequest(`/api/documents/${encodeURIComponent(analysis.documentId)}/flashcard-bookmarks`, { method: "PUT", body: JSON.stringify({ card_ids: ids }) });
+          if (active) setBookmarkMessage(browserSaved ? "Saved bookmarks are synced to your account." : "Saved to your account; browser storage is unavailable.");
+        } catch (error) {
+          if (active) setBookmarkMessage(browserSaved ? "Saved on this device; account sync is unavailable." : "Bookmarks could not be saved on this device or synced to your account.");
+          reportSyncWarning(`Flashcard bookmark sync failed: ${error.message}`, ownerUid);
+        }
+      } else if (!browserSaved) {
+        if (active) setBookmarkMessage("Bookmarks are on your account; browser storage is unavailable.");
+        reportSyncWarning("Browser storage could not cache your flashcard bookmarks.", ownerUid);
+      }
+    }).catch((error) => {
+      if (active) setBookmarkMessage(localIds.length ? "Saved on this device; account sync is unavailable." : "Account sync is unavailable. Bookmarks will be saved on this device.");
+      reportSyncWarning(`Flashcard bookmark sync failed: ${error.message}`, ownerUid);
+    }).finally(() => { if (active) setBookmarkLoading(false); });
+    return () => { active = false; };
+  }, [analysis.documentId, analysis.source, canSyncBookmarks, cards, ownerUid, reportSyncWarning]);
+
+  const toggleBookmark = async () => {
+    if (!currentCardId || bookmarkBusy) return;
+    const previous = new Set(markedRef.current);
+    const next = new Set(previous);
+    if (next.has(currentCardId)) next.delete(currentCardId); else next.add(currentCardId);
+    markedRef.current = next;
+    setMarked(next);
+    const browserSaved = analysis.source === "document" && analysis.documentId
+      ? saveFlashcardBookmarks(analysis.documentId, [...next], ownerUid)
+      : false;
+    if (analysis.source !== "document" || !analysis.documentId) {
+      markedRef.current = previous; setMarked(previous); setBookmarkMessage("Sample flashcards are not saved to an account."); return;
+    }
+    if (!browserSaved && !canSyncBookmarks) {
+      markedRef.current = previous; setMarked(previous); setBookmarkMessage("Could not save this bookmark on this device. Try again.");
+      reportSyncWarning("Browser storage could not save a flashcard bookmark.", ownerUid);
+      return;
+    }
+    if (canSyncBookmarks) {
+      setBookmarkBusy(true);
+      try {
+        await apiRequest(`/api/documents/${encodeURIComponent(analysis.documentId)}/flashcard-bookmarks`, { method: "PUT", body: JSON.stringify({ card_ids: [...next] }) });
+        setBookmarkMessage(next.has(currentCardId) ? "Flashcard saved to your account." : "Flashcard removed from saved cards.");
+      } catch (error) {
+        if (browserSaved) setBookmarkMessage("Saved on this device; account sync is unavailable.");
+        else { markedRef.current = previous; setMarked(previous); setBookmarkMessage("Bookmark could not be saved. Try again."); }
+        reportSyncWarning(`Flashcard bookmark sync failed${browserSaved ? "; the bookmark remains on this device" : " and browser storage also failed"}: ${error.message}`, ownerUid);
+      } finally { setBookmarkBusy(false); }
+    } else {
+      setBookmarkMessage(next.has(currentCardId) ? "Flashcard saved on this device." : "Flashcard removed from saved cards on this device.");
+    }
+  };
 
   useEffect(() => {
     const runKey = `${analysis.documentId || analysis.id}:${quizRun.current}`;
@@ -47,8 +122,8 @@ export default function QuizTool({ analysis }) {
             <span className="flash-face back" aria-hidden="true"><small>ANSWER</small><b>{card[1]}</b><span>Activate to flip back</span></span>
           </span>
         </button> : <div className="empty-state" role="status">No flashcards are available for this document.</div>}
-        {cards.length > 0 && <div className="flashnav"><button type="button" aria-label="Previous flashcard" onClick={() => move(-1)}><ChevronLeft /></button><button type="button" className="btn small" onClick={() => setFlip((v) => !v)}>Flip card</button><button type="button" aria-label="Next flashcard" onClick={() => move(1)}><ChevronRight /></button><button type="button" className={`flash-tool${marked.has(cardOrder[cardIndex]) ? " on" : ""}`} aria-pressed={marked.has(cardOrder[cardIndex])} aria-label={marked.has(cardOrder[cardIndex]) ? "Remove card from review" : "Mark card for review"} onClick={() => setMarked((old) => { const next = new Set(old); const id = cardOrder[cardIndex]; if (next.has(id)) next.delete(id); else next.add(id); return next; })}><Bookmark size={15}/></button><button type="button" className="flash-tool" onClick={shuffle} aria-label="Shuffle flashcards"><Shuffle size={15}/></button></div>}
-        {marked.size > 0 && <small className="review-count">{marked.size} marked for review</small>}
+        {cards.length > 0 && <div className="flashnav"><button type="button" aria-label="Previous flashcard" onClick={() => move(-1)}><ChevronLeft /></button><button type="button" className="btn small" onClick={() => setFlip((v) => !v)}>Flip card</button><button type="button" aria-label="Next flashcard" onClick={() => move(1)}><ChevronRight /></button><button type="button" className={`flash-tool${marked.has(currentCardId) ? " on" : ""}`} aria-pressed={marked.has(currentCardId)} aria-label={marked.has(currentCardId) ? "Remove card from review" : "Mark card for review"} disabled={bookmarkBusy || bookmarkLoading} onClick={toggleBookmark}><Bookmark size={15} fill={marked.has(currentCardId) ? "currentColor" : "none"}/></button><button type="button" className="flash-tool" onClick={shuffle} aria-label="Shuffle flashcards"><Shuffle size={15}/></button></div>}
+        {(marked.size > 0 || bookmarkMessage || bookmarkBusy || bookmarkLoading) && <small className="review-count" role="status" aria-live="polite">{bookmarkLoading ? "Loading saved cards…" : bookmarkBusy ? "Saving bookmarks…" : bookmarkMessage || `${marked.size} marked for review`}</small>}
       </div>
       <div className="panel">
         <div className="practicehead"><div><label>QUICK QUIZ</label><h3>Check your understanding</h3></div>
@@ -60,7 +135,7 @@ export default function QuizTool({ analysis }) {
             <motion.div key={qi} className="qbody" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
               <small className="qnum">Question {qi + 1} of {total}</small>
               <h4>{q.prompt}</h4>
-              <div className="options">{q.options.map((o, i) => { const st = answered && o === q.answer ? "right" : answered && choice === o ? "wrong" : choice === o ? "chosen" : ""; return <button type="button" className={st} aria-pressed={choice === o} disabled={answered} onClick={() => setChoice(o)} key={o}><i>{st === "right" ? <Check size={13} aria-hidden="true" /> : st === "wrong" ? <X size={13} aria-hidden="true" /> : String.fromCharCode(65 + i)}</i>{o}</button>; })}</div>
+              <div className="options">{q.options.map((o, i) => { const st = answered && o === q.answer ? "right" : answered && choice === o ? "wrong" : choice === o ? "chosen" : ""; return <button type="button" className={st} aria-pressed={choice === o} disabled={answered} onClick={() => setChoice(o)} key={o}><i>{st === "right" || st === "chosen" ? <Check size={13} aria-hidden="true" /> : st === "wrong" ? <X size={13} aria-hidden="true" /> : String.fromCharCode(65 + i)}</i>{o}</button>; })}</div>
             </motion.div>
             {answered && <motion.small key={"fb" + qi} className={`feedback ${choice === q.answer ? "ok" : "no"}`} role="status" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>{choice === q.answer ? "Correct! " : "Not quite. "}{q.explain}</motion.small>}
             {answered ? <button type="button" className="btn small submit" onClick={next}>{qi === total - 1 ? "See result" : "Next question"}</button> : <button type="button" className="btn small submit" disabled={!choice} onClick={submit}>Submit answer</button>}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Menu, Network, X } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 export default function PublicHeader() {
   const { authenticated } = useAuth();
@@ -37,6 +38,7 @@ export default function PublicHeader() {
           <NavLink to="/demo" className={cls} onClick={() => setMenuOpen(false)}>Demo</NavLink>
         </div>
         <div className="public-actions">
+          <ThemeToggle compact />
           {authenticated ? <Link className="btn small" to="/dashboard" onClick={() => setMenuOpen(false)}>Open Dashboard</Link> : <>
             <Link className="public-login" to="/login" onClick={() => setMenuOpen(false)}>Login</Link>
             <Link className="btn small" to="/signup" onClick={() => setMenuOpen(false)}>Sign Up</Link>

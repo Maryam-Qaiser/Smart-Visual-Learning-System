@@ -13,6 +13,37 @@ export default function SummaryTool({ analysis }) {
   };
   const names = Object.keys(sections); const [tab, setTab] = useState(names[0]); const section = sections[tab];
   const [copied, setCopied] = useState(false);
+
+const handleSummaryTabKeyDown = (event, currentIndex) => {
+  let nextIndex;
+
+  switch (event.key) {
+    case "ArrowRight":
+      nextIndex = (currentIndex + 1) % names.length;
+      break;
+    case "ArrowLeft":
+      nextIndex = (currentIndex - 1 + names.length) % names.length;
+      break;
+    case "Home":
+      nextIndex = 0;
+      break;
+    case "End":
+      nextIndex = names.length - 1;
+      break;
+    default:
+      return;
+  }
+
+  event.preventDefault();
+
+  const nextName = names[nextIndex];
+  setTab(nextName);
+
+  event.currentTarget.parentElement
+    ?.querySelectorAll('[role="tab"]')[nextIndex]
+    ?.focus();
+};
+
   const copySummary = async () => {
     const text = [`Overview\n${s.overview}`, `Key points\n${s.keyPoints.map((x) => `• ${x}`).join("\n")}`, `Important terms\n${s.terms.map((x) => `• ${x.term}: ${x.meaning}`).join("\n")}`, `Core concepts\n${s.core.map((x) => `• ${x}`).join("\n")}`].join("\n\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setCopied(false); }
@@ -22,7 +53,24 @@ export default function SummaryTool({ analysis }) {
     <div className="ws-summary">
       <div className="ws-summary-actions"><button type="button" className="btn small ghost" onClick={copySummary}><Copy size={14} aria-hidden="true" />{copied ? "Copied" : "Copy summary"}</button>{copied && <span role="status">Summary copied to clipboard</span>}</div>
       <div className="tabs" role="tablist" aria-label="Summary sections">
-        {names.map((n, i) => <button key={n} type="button" role="tab" id={`sum-tab-${i}`} aria-selected={tab === n} aria-controls="sum-panel" className={tab === n ? "on" : ""} onClick={() => setTab(n)}>{n}</button>)}
+
+{names.map((n, i) => (
+  <button
+    key={n}
+    type="button"
+    role="tab"
+    id={`sum-tab-${i}`}
+    tabIndex={tab === n ? 0 : -1}
+    aria-selected={tab === n}
+    aria-controls="sum-panel"
+    className={tab === n ? "on" : ""}
+    onClick={() => setTab(n)}
+    onKeyDown={(event) => handleSummaryTabKeyDown(event, i)}
+  >
+    {n}
+  </button>
+))}
+
       </div>
       <div className="ws-summary-body" id="sum-panel" role="tabpanel" aria-labelledby={`sum-tab-${names.indexOf(tab)}`} key={tab}>
         <h3>{section.title}</h3>

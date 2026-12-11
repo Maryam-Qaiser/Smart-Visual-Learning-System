@@ -46,3 +46,15 @@ The API is available at `http://localhost:8000`; the interactive API reference i
 ## Checks and known limits
 
 The frontend production build is `npm run build`. Scanned PDFs and images need OCR, which is not included. Document concepts, summaries, explanations, and quizzes are generated from extracted text in the browser; no external AI service is configured. Original files are stored on backend disk, so production deployments need durable, access-controlled storage and backups configured for that directory.
+
+## Production-ready durable storage
+
+The current backend stores uploaded originals on local disk. This is suitable for a single development machine, but an ephemeral container or multiple API instances can lose access to those files. For production, use a private managed object store such as Google Cloud Storage, Amazon S3, or Azure Blob Storage. Keep the object key in PostgreSQL, retain the existing Firebase UID and document ownership checks, and serve files through the authenticated API or short-lived signed URLs. Use least-privilege credentials, encryption at rest, bucket versioning, retention/lifecycle rules, and tested backups. Migrate existing local files with a copy-and-checksum verification, update the storage adapter, and keep a rollback path before switching traffic. This setup guide documents the target architecture only; SVLS remains on local disk until a separate storage migration is approved.
+
+## Safe source ZIP
+
+From the project root, run `npm run package:source -- -OutputPath ..\SVLS-source.zip`. The PowerShell packager refuses to overwrite an existing file and verifies that `.env` credentials and generated folders are absent while `.env.example` files remain available for setup.
+
+## Automated checks
+
+Run frontend route and account-scope tests with `npm test`. Run backend helper tests from the `backend/` directory with `python -m unittest discover -s tests -v` after installing `requirements.txt`.

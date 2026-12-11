@@ -1,11 +1,20 @@
 import React, { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { AlertCircle, Check, FileText, Loader2, UploadCloud } from "lucide-react";
+import { AlertCircle, Check, FileText, Loader2, Sparkles, UploadCloud } from "lucide-react";
 import { useDocument } from "../lib/DocumentContext.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { apiConfigured } from "../lib/api.js";
 
 const STAGES = ["Reading the file", "Extracting text and concepts", "Building summary, map and quiz", "Saving your document"];
+
+function syncWarningCopy(message) {
+  const raw = String(message || "");
+  if (/only until this page session ends/i.test(raw)) return "This document is available for this browser session, but it could not be saved for reopening.";
+  if (/account sync failed|account sync is unavailable|changes made here may not be current/i.test(raw)) return "Your document is available in this browser, but account sync needs attention.";
+  if (/could not cache it for offline access|could not cache it for offline/i.test(raw)) return "Your document is saved to your account, but an offline copy is not available in this browser.";
+  if (/no longer confirms access|was not opened/i.test(raw)) return "The account service could not confirm access, so this document was not opened.";
+  return raw.length > 150 ? "Your document is available, but its sync status needs attention." : raw;
+}
 
 /* One job: pick a file and open its workspace. Progress shown here is the real processing state. */
 export default function Upload() {
@@ -15,14 +24,18 @@ export default function Upload() {
   const [dragging, setDragging] = useState(false);
   const [picked, setPicked] = useState(null);
   const busy = status.state === "processing";
+  const friendlySyncWarning = syncWarningCopy(storageWarning);
 
   const handle = async (file) => { if (!file || busy) return; setPicked({ name: file.name, size: file.size }); const saved = await openFile(file); if (saved) navigate(`/workspace/${encodeURIComponent(saved.documentId)}`); };
   const onKey = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } };
 
   return (
     <section className="upload-page wrap" aria-labelledby="upload-title">
-      <h1 id="upload-title">Upload your lecture notes</h1>
-      <p className="upload-lead">SVLS reads the file, finds its key concepts and opens a workspace built only from that document.</p>
+      <div className="upload-heading">
+        <span className="upload-eyebrow"><Sparkles size={14} aria-hidden="true" /> DOCUMENT-BASED LEARNING</span>
+        <h1 id="upload-title">Upload your lecture notes</h1>
+        <p className="upload-lead">SVLS reads the file, finds its key concepts and opens a workspace built only from that document.</p>
+      </div>
 
       <div className={`drop upload-drop${dragging ? " is-dragging" : ""}${status.state === "error" ? " has-error" : ""}`} role="button" tabIndex={busy ? -1 : 0} aria-disabled={busy} aria-label="Choose a study file or drop it here"
         onClick={() => !busy && inputRef.current?.click()} onKeyDown={onKey}
@@ -46,7 +59,14 @@ export default function Upload() {
         </ol>
       )}
       {status.state === "error" && <p className="upload-error" role="alert"><AlertCircle size={16} aria-hidden="true" />{status.error}</p>}
-      {storageWarning && <p className="dashboard-alert" role="status">{storageWarning}</p>}
+      {storageWarning && <aside className="upload-sync-notice" role="status" aria-live="polite">
+        <span className="upload-sync-icon"><AlertCircle size={17} aria-hidden="true" /></span>
+        <div className="upload-sync-copy">
+          <b>Sync status</b>
+          <p>{friendlySyncWarning}</p>
+          <details><summary>Details</summary><p>{storageWarning}</p></details>
+        </div>
+      </aside>}
       {!busy && <button type="button" className="btn upload-cta" onClick={() => inputRef.current?.click()}><UploadCloud size={16} aria-hidden="true" /> Choose a file</button>}
       {doc && !busy && status.state === "ready" && <p className="upload-success" role="status"><Check size={15} aria-hidden="true" /> Document processed and saved. Your workspace is ready.</p>}
       {doc && !busy && <p className="upload-current"><FileText size={15} aria-hidden="true" /> Currently open: <b>{doc.fileName}</b>. <Link to={doc.documentId ? `/workspace/${encodeURIComponent(doc.documentId)}` : "/dashboard"}>Go back to it</Link> or upload a new file to replace it.</p>}

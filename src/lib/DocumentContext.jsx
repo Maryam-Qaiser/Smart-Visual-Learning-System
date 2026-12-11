@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { extractText, ExtractError } from "./extractText.js";
+import { ExtractError } from "./extractText.js";
 import { analyzeText } from "./analyze.js";
 import { createDocumentId, getSavedDocuments, recordActivity, removeLibraryDocument, saveDocumentToLibrary, setDashboardScope, touchLibraryDocument } from "./dashboardStore.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { apiConfigured, apiRequest } from "./api.js";
+import { setRobotMode } from "./robotState.js";
 
 /* Browser-side processing stays available even when account synchronization is unavailable. */
 const KEY = "svls.document.v1";
@@ -102,31 +103,36 @@ export function DocumentProvider({ children }) {
       if (!file) return false;
       if (file.size === 0) throw new ExtractError("This file is empty. Choose another file.");
       if (file.size > MAX_FILE_SIZE) throw new ExtractError("This file is larger than 20 MB. Choose a smaller file.");
+      setRobotMode("thinking");
       stage(0); await nextPaint();
+      // Load PDF/Office parsers only when the user starts an upload, keeping the
+      // public and dashboard entry chunks smaller without changing processing.
+      const { extractText } = await import("./extractText.js");
       const { text, pageCount, pageTexts } = await extractText(file);
       stage(1); await nextPaint();
       const result = analyzeText(text, { fileName: file.name, pageCount, pageTexts });
       if (!result.ok) throw new ExtractError(result.reason);
+      if (run.current === id && !scopeChanged() && result.analysis.questions?.length) setRobotMode("explaining", { durationMs: 1800 });
       stage(2); await nextPaint();
       if (run.current !== id && !scopeChanged()) return false;
       stage(3); await nextPaint();
       const now = Date.now();
       let saved = { ...result.analysis, documentId: createDocumentId(), fileName: file.name, fileSize: formatSize(file.size), analyzedAt: now, uploadedAt: now, lastAccessedAt: null, ownerUid, remoteSynced: false, syncWarning: "", processingStatus: "ready" };
-      if (scopeChanged()) { stashForOwner(saved); return false; }
+      if (scopeChanged()) { stashForOwner(saved); if (run.current === id) setRobotMode("idle"); return false; }
       let syncWarning = "";
       if (ownerUid && apiConfigured) {
         const form = new FormData(); form.append("file", file); form.append("analysis_json", JSON.stringify(result.analysis)); form.append("document_id", saved.documentId);
         try {
           const remote = await apiRequest("/api/documents/upload", { method: "POST", body: form });
           saved = { ...result.analysis, documentId: remote.id, fileName: remote.document_name, fileSize: formatSize(remote.file_size), analyzedAt: new Date(remote.upload_date).getTime(), uploadedAt: new Date(remote.upload_date).getTime(), lastAccessedAt: null, ownerUid, remoteSynced: true, syncWarning: "", processingStatus: remote.processing_status || "ready" };
-          if (scopeChanged()) { stashForOwner(saved); return false; }
+          if (scopeChanged()) { stashForOwner(saved); if (run.current === id) setRobotMode("idle"); return false; }
         } catch (error) {
           syncWarning = `Your document was processed in this browser, but account sync failed. It is saved locally and can be reopened here: ${error.message}`;
           saved.syncWarning = syncWarning;
-          if (scopeChanged()) { stashForOwner(saved); return false; }
+          if (scopeChanged()) { stashForOwner(saved); if (run.current === id) setRobotMode("idle"); return false; }
         }
       }
-      if (scopeChanged()) { stashForOwner(saved); return false; }
+      if (scopeChanged()) { stashForOwner(saved); if (run.current === id) setRobotMode("idle"); return false; }
       const library = stashForOwner(saved);
       setDocuments(library.documents);
       setDoc(saved);
@@ -135,9 +141,10 @@ export function DocumentProvider({ children }) {
       } else if (syncWarning) setStorageWarning(syncWarning);
       else setStorageWarning("");
       setStatus({ state: "ready", stage: 4, error: "" });
+      setRobotMode("waving", { durationMs: 2400 });
       return saved;
     } catch (error) {
-      if (run.current === id) setStatus({ state: "error", stage: 0, error: error instanceof ExtractError ? error.message : error?.message || "Something went wrong while reading this file. Try another file." });
+      if (run.current === id) { setStatus({ state: "error", stage: 0, error: error instanceof ExtractError ? error.message : error?.message || "Something went wrong while reading this file. Try another file." }); setRobotMode("idle"); }
       return false;
     }
   }, []);

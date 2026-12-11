@@ -10,6 +10,7 @@ import { recordActivity } from "../../lib/dashboardStore.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { apiConfigured, apiRequest } from "../../lib/api.js";
 import { useDocument } from "../../lib/DocumentContext.jsx";
+import { setRobotMode } from "../../lib/robotState.js";
 
 const TOOLS = [
   { id: "visual", label: "Visual explanation", short: "Explain", icon: Sparkles },
@@ -42,7 +43,47 @@ export default function LearningWorkspace({ analysis, headerExtra }) {
   const step = (d) => { if (ordered.length) setSelectedId(ordered[(idx + d + ordered.length) % ordered.length].id); };
   const isSample = analysis.source === "sample";
   const setTool = (id) => setParams({ tab: id }, { replace: true });
+
+
+const handleToolTabKeyDown = (event, currentIndex) => {
+  let nextIndex;
+
+  switch (event.key) {
+    case "ArrowRight":
+      nextIndex = (currentIndex + 1) % TOOLS.length;
+      break;
+
+    case "ArrowLeft":
+      nextIndex = (currentIndex - 1 + TOOLS.length) % TOOLS.length;
+      break;
+
+    case "Home":
+      nextIndex = 0;
+      break;
+
+    case "End":
+      nextIndex = TOOLS.length - 1;
+      break;
+
+    default:
+      return;
+  }
+
+  event.preventDefault();
+
+  const nextTool = TOOLS[nextIndex];
+
+  setTool(nextTool.id);
+
+  event.currentTarget.parentElement
+    ?.querySelector(`[data-tool-tab="${nextTool.id}"]`)
+    ?.focus();
+};
+
   const isConceptMode = tool.id === "visual" || tool.id === "concept-map";
+  useEffect(() => {
+    if (tool.id === "quiz" && analysis.source === "document") setRobotMode("explaining", { durationMs: 4200 });
+  }, [tool.id, analysis.documentId, analysis.source]);
   useEffect(() => {
     if (analysis.source !== "document" || !analysis.documentId || !selected || !isConceptMode) return;
     const localSaved = recordActivity("topic_view", { documentId: analysis.documentId, documentTitle: analysis.title, topicId: selected.id, topicName: selected.name });
@@ -68,9 +109,28 @@ export default function LearningWorkspace({ analysis, headerExtra }) {
             <p>{isSample ? <span className="ws-chip sample">Sample content, not from your file</span> : <span className="ws-chip ready"><CheckCircle2 size={13} aria-hidden="true" /> Processed from your document</span>}</p>
           </div>
         </div>
-        <div className="ws-tools" role="tablist" aria-label="Learning tools">
-          {TOOLS.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" id={`ws-tab-${id}`} aria-selected={tool.id === id} aria-controls="ws-stage" className={tool.id === id ? "on" : ""} onClick={() => setTool(id)}><Icon size={16} aria-hidden="true" /><span>{label}</span></button>)}
-        </div>
+        
+<div className="ws-tools" role="tablist" aria-label="Learning tools">
+  {TOOLS.map(({ id, label, icon: Icon }, index) => (
+    <button
+      key={id}
+      type="button"
+      role="tab"
+      id={`ws-tab-${id}`}
+      data-tool-tab={id}
+      tabIndex={tool.id === id ? 0 : -1}
+      aria-selected={tool.id === id}
+      aria-controls="ws-stage"
+      className={tool.id === id ? "on" : ""}
+      onClick={() => setTool(id)}
+      onKeyDown={(event) => handleToolTabKeyDown(event, index)}
+    >
+      <Icon size={16} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  ))}
+</div>
+
         <div className="ws-actions">{headerExtra}</div>
       </div>
 

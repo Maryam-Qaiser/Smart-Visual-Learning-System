@@ -1,9 +1,16 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 backend/.env
+*.zip
+**/.env
+**/.env.*
+!**/.env.example
 backend/data/
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/

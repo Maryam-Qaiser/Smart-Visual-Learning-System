@@ -656,6 +656,20 @@
 .svls-file-copy h3 { max-width:100%; }
 .svls-open-button { transition:transform .2s ease,background .2s ease,box-shadow .2s ease; }
 .svls-open-button:hover { transform:translateX(2px) translateZ(5px); }
+.svls-dashboard .svls-welcome h1 .svls-greeting-person {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: inherit;
+}
+.svls-dashboard .svls-welcome h1 .svls-greeting-name {
+  font-size: inherit;
+  font-weight: inherit;
+  color: #c6a4ff;
+  background: none;
+  -webkit-text-fill-color: #c6a4ff;
+  font-style: normal;
+  animation: none;
+}
 @media (max-width:760px) {
   .svls-dashboard-lower { align-items:stretch; }
   .svls-recent-panel,.svls-progress-panel { min-height:0; }

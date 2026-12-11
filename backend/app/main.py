@@ -7,7 +7,7 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from .config import get_settings
@@ -31,11 +31,30 @@ def owned(doc_id, user, db):
     if not doc: raise HTTPException(404, "Document not found.")
     return doc
 
+
+def commit_or_500(db: Session, detail: str) -> None:
+    """Commit a request transaction and return a safe, consistent API error on failure."""
+    try:
+        db.commit()
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logging.getLogger(__name__).error(
+            "Database transaction failed (%s).", type(exc).__name__
+        )
+        raise HTTPException(status_code=500, detail=detail) from None
+
 def document_json(doc):
+    analysis = dict(doc.analysis_data or {})
+    # Bookmark state is persisted with its owning document but consumed through its
+    # dedicated API so it never leaks into generated learning content.
+    analysis.pop("saved_flashcards", None)
     return {"id": doc.id, "document_name": doc.document_name, "file_type": doc.file_type,
             "file_size": doc.file_size, "upload_date": doc.upload_date,
             "last_accessed": doc.last_accessed, "processing_status": doc.processing_status,
-            "analysis": doc.analysis_data}
+            "analysis": analysis}
 
 @app.get("/api/auth/me")
 def auth_me(user: User = Depends(current_user)):
@@ -46,15 +65,23 @@ class ProfileInput(BaseModel):
     full_name: str = Field(min_length=1, max_length=160)
     profile_image: str | None = Field(default=None, max_length=2048)
 
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Full name cannot be blank.")
+        return value
+
 @app.get("/api/users/profile")
 def get_profile(user: User = Depends(current_user)):
     return {"id": user.id, "uid": user.firebase_uid, "full_name": user.full_name, "email": user.email, "profile_image": user.profile_image}
 
 @app.put("/api/users/profile")
 def update_profile(payload: ProfileInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    user.full_name = payload.full_name.strip()
+    user.full_name = payload.full_name
     user.profile_image = payload.profile_image
-    db.commit()
+    commit_or_500(db, "Could not save your profile. Please try again.")
     return get_profile(user)
 
 @app.post("/api/documents/upload", status_code=201)
@@ -95,12 +122,33 @@ async def upload_document(file: UploadFile = File(...), analysis_json: str = For
                          topic_description=str(concept.get("description", ""))))
     db.add(LearningActivity(user_id=user.id, document_id=doc_id, activity_type="document_uploaded",
                             activity_metadata={"document_name": name}))
-    try: db.commit()
-    except Exception:
-        db.rollback()
-        try: delete(stored_path)
-        except Exception: pass
-        raise HTTPException(500, "Could not save document metadata.")
+    try:
+        db.commit()
+    except Exception as exc:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logging.getLogger(__name__).error(
+            "Document metadata commit failed (%s).", type(exc).__name__
+        )
+        # A failed commit can have an ambiguous outcome if the DB connection drops
+        # after PostgreSQL committed. Keep the file unless we can confirm no row exists.
+        row_check_succeeded = False
+        try:
+            committed_doc = db.query(Document.id).filter(Document.id == doc_id).one_or_none()
+            row_check_succeeded = True
+        except Exception:
+            committed_doc = None
+            logging.getLogger(__name__).error("Could not verify upload commit; file cleanup deferred.")
+        if row_check_succeeded and committed_doc is None:
+            try:
+                delete(stored_path)
+            except Exception as cleanup_exc:
+                logging.getLogger(__name__).error(
+                    "Upload file cleanup failed (%s).", type(cleanup_exc).__name__
+                )
+        raise HTTPException(500, "Could not confirm that the document was saved. Check My Learning before retrying.") from None
     return document_json(doc)
 
 @app.get("/api/documents")
@@ -114,8 +162,29 @@ def get_document(doc_id: str, user: User = Depends(current_user), db: Session = 
     doc = owned(doc_id, user, db)
     doc.last_accessed = datetime.now(timezone.utc)
     db.add(LearningActivity(user_id=user.id, document_id=doc.id, activity_type="document_opened"))
-    db.commit()
+    commit_or_500(db, "Could not update this document's learning activity.")
     return document_json(doc)
+
+class FlashcardBookmarksInput(BaseModel):
+    card_ids: list[str] = Field(max_length=1000)
+
+@app.get("/api/documents/{doc_id}/flashcard-bookmarks")
+def get_flashcard_bookmarks(doc_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = owned(doc_id, user, db)
+    saved = (doc.analysis_data or {}).get("saved_flashcards", [])
+    if not isinstance(saved, list): saved = []
+    return {"card_ids": list(dict.fromkeys(item for item in saved if isinstance(item, str) and 0 < len(item) <= 128))}
+
+@app.put("/api/documents/{doc_id}/flashcard-bookmarks")
+def save_flashcard_bookmarks(doc_id: str, payload: FlashcardBookmarksInput,
+                             user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = owned(doc_id, user, db)
+    card_ids = list(dict.fromkeys(item.strip() for item in payload.card_ids if isinstance(item, str) and 0 < len(item.strip()) <= 128))
+    analysis = dict(doc.analysis_data or {})
+    analysis["saved_flashcards"] = card_ids
+    doc.analysis_data = analysis
+    commit_or_500(db, "Could not save flashcard bookmarks. Please try again.")
+    return {"card_ids": card_ids, "saved": True}
 
 @app.get("/api/documents/{doc_id}/file")
 def get_document_file(doc_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -136,13 +205,12 @@ def remove_document(doc_id: str, user: User = Depends(current_user), db: Session
     doc = owned(doc_id, user, db)
     storage_path = doc.storage_path
     db.delete(doc)
-    try: db.commit()
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(500, "Could not delete document metadata.") from exc
+    commit_or_500(db, "Could not delete this document. Please try again.")
     try: delete(storage_path)
-    except OSError:
-        logging.getLogger(__name__).exception("Document row deleted but local file cleanup failed")
+    except OSError as exc:
+        logging.getLogger(__name__).error(
+            "Document file cleanup failed (%s).", type(exc).__name__
+        )
         return JSONResponse(status_code=202, content={"deleted": True, "storage_cleanup_pending": True})
     return JSONResponse(status_code=200, content={"deleted": True})
 
@@ -159,7 +227,8 @@ def list_summaries(doc_id: str, user: User = Depends(current_user), db: Session 
 def save_summary(doc_id: str, payload: MaterialInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     owned(doc_id, user, db)
     row = Summary(document_id=doc_id, user_id=user.id, summary_content=payload.content)
-    db.add(row); db.commit(); db.refresh(row)
+    db.add(row)
+    commit_or_500(db, "Could not save this summary. Please try again.")
     return {"id": row.id, "content": row.summary_content, "created_at": row.created_at}
 
 @app.get("/api/documents/{doc_id}/concept-map")
@@ -171,7 +240,8 @@ def get_concept_map(doc_id: str, user: User = Depends(current_user), db: Session
 @app.post("/api/documents/{doc_id}/concept-map", status_code=201)
 def save_concept_map(doc_id: str, payload: MaterialInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     owned(doc_id, user, db)
-    db.add(ConceptMap(document_id=doc_id, user_id=user.id, concept_map_data=payload.content)); db.commit()
+    db.add(ConceptMap(document_id=doc_id, user_id=user.id, concept_map_data=payload.content))
+    commit_or_500(db, "Could not save this concept map. Please try again.")
     return {"saved": True}
 
 class QuizInput(BaseModel):
@@ -189,7 +259,7 @@ def save_quiz(payload: QuizInput, user: User = Depends(current_user), db: Sessio
                       correct_answers=payload.correct_answers, score_percentage=score, answers_data=payload.answers_data)
     db.add(row); db.add(LearningActivity(user_id=user.id, document_id=payload.document_id,
               activity_type="quiz_completed", activity_metadata={"percentage": score}))
-    db.commit(); db.refresh(row)
+    commit_or_500(db, "Could not save this quiz result. Check your quiz history before retrying.")
     return {"id": row.id, "score_percentage": score, "completed_at": row.completed_at}
 
 def quiz_json(row):
@@ -215,7 +285,7 @@ def add_activity(payload: dict, user: User = Depends(current_user), db: Session 
     if kind not in {"topic_view", "summary_view", "concept_map_view"}: raise HTTPException(422, "Unsupported activity.")
     db.add(LearningActivity(user_id=user.id, document_id=doc_id, activity_type=kind,
                             topic_id=payload.get("topic_id"), activity_metadata=payload.get("metadata", {})))
-    db.commit()
+    commit_or_500(db, "Could not save this learning activity. Please try again.")
     return {"saved": True}
 
 @app.get("/api/dashboard/overview")

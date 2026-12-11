@@ -76,3 +76,17 @@ backend/app/main.py        Authenticated upload, download, library, quiz and act
 backend/app/services/      Private local file storage implementation
 backend/alembic/           PostgreSQL schema migrations
 ```
+
+## Safe source packaging
+
+Create a shareable source archive from the project root with:
+
+```powershell
+npm run package:source -- -OutputPath ..\SVLS-source.zip
+```
+
+The packaging script refuses to overwrite an existing archive and excludes `.env` files (while retaining `.env.example`), `.git`, dependency folders, build output, virtual environments, and nested ZIP files. `.gitignore` also excludes local environment files and generated artifacts. Review the archive before sharing it; never include real service-account credentials.
+
+## Production file storage
+
+SVLS currently stores originals on the FastAPI host's local disk. For production across multiple instances, use a private durable object store such as Google Cloud Storage, Amazon S3, or Azure Blob Storage. Keep only the object key and metadata in PostgreSQL; enforce UID/document ownership in the API, use least-privilege service credentials, encrypt at rest, and serve downloads through the authenticated API or short-lived signed URLs. Enable versioning, lifecycle/retention rules, and backups, and migrate existing files through a verified copy-and-checksum process before changing the storage adapter. No cloud-storage migration is included in this project update.

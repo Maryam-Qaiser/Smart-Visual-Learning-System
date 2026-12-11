@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { Activity, ArrowRight, BookOpen, BrainCircuit, CalendarDays, CheckCircle2, Clock3, Download, FileText, Filter, Layers3, MoreHorizontal, Search, Sparkles, Target, Trash2, Trophy, UploadCloud, GraduationCap, PlayCircle, BarChart3, X, FileType2, Presentation, FileCode2 } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, BookOpen, BrainCircuit, CalendarDays, CheckCircle2, Clock3, Download, FileText, Filter, Layers3, MoreHorizontal, Search, Sparkles, Target, Trash2, Trophy, UploadCloud, BarChart3, X, FileType2, Presentation, FileCode2, RotateCw } from "lucide-react";
 import { useDocument } from "../lib/DocumentContext.jsx";
 import { getActivityEvents, getQuizAttempts } from "../lib/dashboardStore.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { apiConfigured, apiRequest } from "../lib/api.js";
 import { firstNameOf } from "../lib/displayName.js";
+import { setRobotMode } from "../lib/robotState.js";
+import { withoutFirebaseStorageFetchNotice } from "../lib/uiMessages.js";
+import HolographicBook from "../components/HolographicBook.jsx";
+
+const RobotMascot = lazy(() => import("../components/RobotMascot.jsx"));
 
 const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const formatDate = (value, options = { month: "short", day: "numeric", year: "numeric" }) => value ? new Intl.DateTimeFormat(undefined, options).format(new Date(value)) : "Not yet accessed";
@@ -32,6 +37,118 @@ function niceTicks(max) {
   if (top <= 4) return Array.from({ length: top + 1 }, (_, i) => i);
   const step = Math.ceil(top / 4);
   return Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step).concat(top % step ? [Math.ceil(top / step) * step] : []);
+}
+
+function weeklyCumulativeTrend(timestamps) {
+  const valid = timestamps.map((value) => new Date(value).getTime()).filter(Number.isFinite);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const firstDay = new Date(today);
+  firstDay.setDate(today.getDate() - 6);
+  let cumulative = valid.filter((time) => time < firstDay.getTime()).length;
+  return Array.from({ length: 7 }, (_, index) => {
+    const dayStart = new Date(firstDay);
+    dayStart.setDate(firstDay.getDate() + index);
+    const nextDay = new Date(dayStart);
+    nextDay.setDate(dayStart.getDate() + 1);
+    cumulative += valid.filter((time) => time >= dayStart.getTime() && time < nextDay.getTime()).length;
+    return cumulative;
+  });
+}
+
+function scoreTrend(attempts) {
+  return [...attempts]
+    .filter((attempt) => Number.isFinite(Number(attempt.percentage)))
+    .sort((a, b) => a.completedAt - b.completedAt)
+    .slice(-7)
+    .map((attempt) => Number(attempt.percentage));
+}
+
+function Sparkline({ values, label }) {
+  const points = values.length > 1
+    ? values.map((value, index) => {
+      const minimum = Math.min(...values);
+      const maximum = Math.max(...values);
+      const spread = maximum - minimum || 1;
+      const x = 3 + (index / (values.length - 1)) * 94;
+      const y = 24 - ((value - minimum) / spread) * 18;
+      return (index === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
+    }).join(" ")
+    : "";
+  return points
+    ? <svg className="dashboard-stat-sparkline" viewBox="0 0 100 28" role="img" aria-label={label}><path d={points} /></svg>
+    : <span className="dashboard-stat-sparkline is-empty" aria-hidden="true"><i /></span>;
+}
+
+function AnimatedValue({ value, reduceMotion }) {
+  const match = /^(-?\d+(?:\.\d+)?)(%)?$/.exec(String(value));
+  const target = match ? Number(match[1]) : null;
+  const suffix = match?.[2] || "";
+  const [current, setCurrent] = useState(target === null ? null : (reduceMotion ? target : 0));
+
+  useEffect(() => {
+    if (target === null) { setCurrent(null); return undefined; }
+    if (reduceMotion) { setCurrent(target); return undefined; }
+    let start = 0;
+    let frame = 0;
+    setCurrent(0);
+    const tick = (time) => {
+      if (!start) start = time;
+      const progress = Math.min(1, (time - start) / 760);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCurrent(Math.round(target * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, reduceMotion]);
+
+  return target === null ? String(value) : String(current ?? 0) + suffix;
+}
+
+function DashboardFeedback({ message, details, onRetry, retrying }) {
+  if (!message) return null;
+  const raw = String(details || message);
+  const needsFriendlyCopy = /(uvicorn|vite_api_url|cors_allowed_origins|could not reach the account service|nothing answered at|localhost:8000|127\.0\.0\.1:8000)/i.test(raw);
+  const friendly = needsFriendlyCopy
+    ? "We couldn’t connect to your account. Learning saved in this browser is still available."
+    : String(message).length > 145
+      ? "Some account learning data couldn’t be loaded. Your saved documents are still available."
+      : String(message);
+
+  return <div className="dashboard-feedback" role="alert">
+    <span className="dashboard-feedback-icon"><AlertTriangle size={17} aria-hidden="true" /></span>
+    <p>{friendly}</p>
+    {onRetry && <button type="button" className="dashboard-feedback-retry" onClick={onRetry} disabled={retrying}>
+      <RotateCw size={14} aria-hidden="true" />{retrying ? "Retrying…" : "Retry"}
+    </button>}
+    {import.meta.env.DEV && raw !== friendly && <details className="dashboard-feedback-details">
+      <summary>Details</summary><p>{raw}</p>
+    </details>}
+  </div>;
+}
+
+function handleDashboardPointerMove(event) {
+  if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const surface = event.target instanceof Element ? event.target.closest("[data-dashboard-tilt]") : null;
+  if (!surface) return;
+  const rect = surface.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  surface.style.setProperty("--tilt-x", ((x - 0.5) * 5).toFixed(2) + "deg");
+  surface.style.setProperty("--tilt-y", ((0.5 - y) * 5).toFixed(2) + "deg");
+  surface.style.setProperty("--glare-x", (x * 100).toFixed(1) + "%");
+  surface.style.setProperty("--glare-y", (y * 100).toFixed(1) + "%");
+  surface.dataset.tilting = "true";
+}
+
+function handleDashboardPointerOut(event) {
+  const surface = event.target instanceof Element ? event.target.closest("[data-dashboard-tilt]") : null;
+  if (!surface || (event.relatedTarget instanceof Node && surface.contains(event.relatedTarget))) return;
+  surface.style.setProperty("--tilt-x", "0deg");
+  surface.style.setProperty("--tilt-y", "0deg");
+  surface.dataset.tilting = "false";
 }
 
 function Bar({ x, y, w, h, kind, delay }) {
@@ -104,10 +221,19 @@ function ScoreTrend({ attempts }) {
   </svg>;
 }
 
-function StatCard({ icon: Icon, label, value, detail, index, reduceMotion }) {
-  return <motion.article className="dashboard-stat" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : index * 0.06 }} whileHover={reduceMotion ? undefined : { y: -3 }}>
-    <span className="dashboard-stat-icon"><Icon size={18} aria-hidden="true" /></span><small>{label}</small><b>{value}</b><span className="dashboard-stat-detail">{detail}</span>
-  </motion.article>;
+function StatCard({ icon: Icon, label, value, detail, index, reduceMotion, loading, sparkline, actionLabel, onAction }) {
+  return <motion.div className="dashboard-stat-entry" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : index * 0.05 }}>
+    <article className="dashboard-stat" data-dashboard-tilt>
+      <span className="dashboard-card-glare" aria-hidden="true" />
+      <span className="dashboard-stat-icon"><Icon size={18} aria-hidden="true" /></span>
+      <small>{label}</small>
+      <b aria-label={loading ? "Loading " + label : undefined}>{loading ? <span className="dashboard-value-skeleton" aria-hidden="true" /> : <AnimatedValue value={value} reduceMotion={reduceMotion} />}</b>
+      {actionLabel && !loading
+        ? <button className="dashboard-stat-action" type="button" onClick={onAction} aria-label={`${actionLabel}. ${detail}`} title={detail}>{actionLabel}<ArrowRight size={13} aria-hidden="true" /></button>
+        : <span className="dashboard-stat-detail">{detail}</span>}
+      <Sparkline values={sparkline || []} label={label + " trend over recent activity"} />
+    </article>
+  </motion.div>;
 }
 
 export default function Dashboard({ view = "dashboard" }) {
@@ -116,6 +242,7 @@ export default function Dashboard({ view = "dashboard" }) {
   const reduceMotion = useReducedMotion();
   const { doc, documents, scopeReady, openSavedDocument, deleteDocument, storageWarning } = useDocument();
   const { user } = useAuth();
+  const userUid = user?.uid;
   const [events, setEvents] = useState(getActivityEvents);
   const [attempts, setAttempts] = useState(getQuizAttempts);
   const [range, setRange] = useState("week");
@@ -136,16 +263,16 @@ export default function Dashboard({ view = "dashboard" }) {
   }, [scopeReady, user?.uid]);
 
   useEffect(() => {
-    if (!user || !apiConfigured) { setRemoteData(null); setRemoteError(""); setRemoteLoading(false); return; }
+    if (!userUid || !apiConfigured) { setRemoteData(null); setRemoteError(""); setRemoteLoading(false); return; }
     let active = true;
     setRemoteError("");
     setRemoteLoading(true);
     Promise.all([apiRequest("/api/dashboard/overview"), apiRequest("/api/dashboard/activity?days=30"), apiRequest("/api/dashboard/documents"), apiRequest("/api/dashboard/topics-to-revise")])
-      .then(([overview, activity, documents, revise]) => { if (active) { setRemoteData({ ownerUid: user.uid, overview, activity, documents, revise }); setRemoteError(""); } })
+      .then(([overview, activity, documents, revise]) => { if (active) { setRemoteData({ ownerUid: userUid, overview, activity, documents, revise }); setRemoteError(""); } })
       .catch((error) => { if (active) { setRemoteError(error.message); setRemoteData(null); } })
       .finally(() => { if (active) setRemoteLoading(false); });
     return () => { active = false; };
-  }, [user, refreshKey]);
+  }, [userUid, refreshKey]);
 
   const accountLocalDocuments = documents.filter((item) => item.ownerUid === (user?.uid || null));
   const displayDocuments = useAccountData ? [
@@ -165,9 +292,20 @@ export default function Dashboard({ view = "dashboard" }) {
   const orderedDocuments = useMemo(() => [...displayDocuments].sort((a, b) => (b.lastAccessedAt || b.uploadedAt || 0) - (a.lastAccessedAt || a.uploadedAt || 0)), [displayDocuments]);
   const latest = orderedDocuments[0] || null;
   const series = useMemo(() => buildActivitySeries(displayEvents, displayAttempts, range), [displayEvents, displayAttempts, range]);
-  const topicsExplored = useMemo(() => useAccountData ? (accountRemoteData?.overview.topics_explored ?? null) : new Set(displayEvents.filter((event) => event.type === "topic_view" && event.topicName).map((event) => `${event.documentId}:${event.topicId || event.topicName}`)).size, [accountRemoteData, displayEvents, useAccountData]);
-  const averageScore = useAccountData ? (accountRemoteData?.overview.average_quiz_score ?? null) : (displayAttempts.length ? Math.round(displayAttempts.reduce((sum, item) => sum + (Number(item.percentage) || 0), 0) / displayAttempts.length) : null);
-  const bestScore = useAccountData ? (accountRemoteData?.overview.best_quiz_score ?? null) : (displayAttempts.length ? Math.max(...displayAttempts.map((item) => Number(item.percentage) || 0)) : null);
+  const localTopicsExplored = useMemo(() => new Set(displayEvents.filter((event) => event.type === "topic_view" && event.topicName).map((event) => `${event.documentId}:${event.topicId || event.topicName}`)).size, [displayEvents]);
+  const topicsExplored = accountRemoteData ? (accountRemoteData.overview.topics_explored ?? localTopicsExplored) : localTopicsExplored;
+  const localAverageScore = displayAttempts.length ? Math.round(displayAttempts.reduce((sum, item) => sum + (Number(item.percentage) || 0), 0) / displayAttempts.length) : null;
+  const averageScore = accountRemoteData ? (accountRemoteData.overview.average_quiz_score ?? localAverageScore) : localAverageScore;
+  const localBestScore = displayAttempts.length ? Math.max(...displayAttempts.map((item) => Number(item.percentage) || 0)) : null;
+  const bestScore = accountRemoteData ? (accountRemoteData.overview.best_quiz_score ?? localBestScore) : localBestScore;
+  const dashboardDataLoading = !scopeReady || remoteLoading || (useAccountData && !accountRemoteData && !remoteError);
+  const documentTrend = useMemo(() => weeklyCumulativeTrend(displayDocuments.map((item) => item.uploadedAt || item.analyzedAt).filter(Boolean)), [displayDocuments]);
+  const topicTrend = useMemo(() => weeklyCumulativeTrend(displayEvents.filter((event) => event.type === "topic_view").map((event) => event.at).filter(Boolean)), [displayEvents]);
+  const quizTrend = useMemo(() => weeklyCumulativeTrend(displayAttempts.map((item) => item.completedAt).filter(Boolean)), [displayAttempts]);
+  const progressTrend = useMemo(() => scoreTrend(displayAttempts), [displayAttempts]);
+  const dashboardFeedback = withoutFirebaseStorageFetchNotice(actionError || remoteError || storageWarning);
+  const dashboardFeedbackDetails = withoutFirebaseStorageFetchNotice(remoteError || actionError || storageWarning);
+  const retryDashboardData = remoteError ? () => setRefreshKey((value) => value + 1) : undefined;
 
   const reviseTopics = useMemo(() => {
     if (useAccountData) return (accountRemoteData?.revise || []).map((item) => ({ key: `${item.document_id}:${item.topic_id}`, documentId: item.document_id, topicId: item.topic_id, topicName: item.topic_name, documentTitle: displayDocuments.find((doc) => doc.documentId === item.document_id)?.title || "Saved notes", incorrect: item.missed, percentage: item.percentage }));
@@ -215,7 +353,11 @@ export default function Dashboard({ view = "dashboard" }) {
   };
   const continueLearning = () => latest ? openDocument(latest) : navigate("/upload");
   const reviewSummary = () => latest ? openDocument(latest, "", "summary") : navigate("/upload");
-  const practiceQuiz = () => latest ? openDocument(latest, "", "quiz") : navigate("/upload");
+  const practiceQuiz = () => {
+    if (!latest) return navigate("/upload");
+    setRobotMode("explaining", { durationMs: 4200 });
+    return openDocument(latest, "", "quiz");
+  };
 
   if (!isLearningView) {
     const displayName = user?.full_name || user?.displayName || user?.name || "";
@@ -223,48 +365,132 @@ export default function Dashboard({ view = "dashboard" }) {
     const firstName = firstNameOf(displayName) || firstNameOf(emailName) || "Learner";
     const progressValue = averageScore === null ? 0 : Math.max(0, Math.min(100, Number(averageScore) || 0));
     const completedQuizCount = useAccountData ? (accountRemoteData?.overview.quizzes_completed ?? displayAttempts.length) : displayAttempts.length;
-    const topicsValue = topicsExplored === null ? "—" : topicsExplored;
+    const topicsValue = topicsExplored;
     const recentDocuments = orderedDocuments.slice(0, 3);
-    return <div className="dashboard-page wrap overview-page svls-dashboard">
+    const latestAttempts = latest ? displayAttempts.filter((attempt) => attempt.documentId === latest.documentId) : [];
+    const latestBestScore = latestAttempts.length ? Math.max(...latestAttempts.map((attempt) => Number(attempt.percentage) || 0)) : null;
+    return <div className="dashboard-page wrap overview-page svls-dashboard" onPointerMove={handleDashboardPointerMove} onPointerOut={handleDashboardPointerOut}>
       <section className="svls-welcome" aria-label="Welcome">
-        <div className="svls-welcome-copy">
+        <motion.div className="svls-welcome-copy" initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : .55, ease: [0.16, 1, 0.3, 1] }}>
           <span className="svls-kicker">YOUR PERSONAL LEARNING SPACE</span>
-          <h1>Welcome back, <em>{firstName}</em> <span aria-hidden="true">✦</span></h1>
-          <p>Keep learning, exploring and turning your notes into meaningful visual knowledge.</p>
+          <h1>Hey, <span className="svls-greeting-person"><span className="svls-greeting-name">{firstName}</span>!</span> <span className="svls-greeting-sparkle" aria-hidden="true"><Sparkles size={18} /></span></h1>
+         
+          <p>Ready to learn something amazing today?</p>
           <div className="svls-date"><CalendarDays size={17} aria-hidden="true" />{new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</div>
-        </div>
-        <div className="svls-hero-art" aria-hidden="true">
-          <div className="svls-orbit orbit-one" /><div className="svls-orbit orbit-two" />
-          <div className="svls-hero-glow" />
-          <div className="svls-hero-stack"><span className="stack-sheet sheet-back" /><span className="stack-sheet sheet-mid" /><span className="stack-sheet sheet-front"><BookOpen size={38}/></span></div>
-          <div className="svls-hero-cap"><GraduationCap size={54}/></div>
-          <div className="svls-hero-float-card"><span className="hero-card-icon"><Sparkles size={14}/></span><span className="hero-card-lines"><i/><i/><i/></span><span className="hero-card-dot"/></div>
-          <div className="svls-hero-cube"><span/><span/><span/></div>
-          <div className="svls-hero-play"><PlayCircle size={30}/><span>Learn visually</span></div>
-          <Sparkles className="svls-sparkle sparkle-a" size={20}/><Sparkles className="svls-sparkle sparkle-b" size={14}/>
+        </motion.div>
+        <div className="svls-hero-art">
+          <Suspense fallback={<div className="svls-robot-load-fallback" aria-hidden="true" />}>
+            <RobotMascot name={firstName} />
+          </Suspense>
         </div>
       </section>
 
-      {(storageWarning || actionError || remoteError) && <p className="dashboard-alert" role="alert">{actionError || remoteError || storageWarning}{remoteError&&<button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={13}/></button>}</p>}
+      <DashboardFeedback message={dashboardFeedback} details={dashboardFeedbackDetails} onRetry={retryDashboardData} retrying={remoteLoading} />
       {remoteLoading && <p className="dashboard-loading" role="status">Loading your account learning data…</p>}
+{(latest || !dashboardDataLoading) && (
+  <motion.div
+    className="dashboard-card-entry"
+    initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: reduceMotion ? 0 : 0.35 }}
+  >
+    <section
+      className="svls-continue"
+      data-dashboard-tilt
+      aria-label={latest ? "Continue learning" : "Get started"}
+    >
+      <div className="dashboard-card-glare" aria-hidden="true" />
+
+      <div className="svls-continue-icon">
+        {latest ? <BookOpen size={22} /> : <UploadCloud size={22} />}
+      </div>
+
+      <div className="svls-continue-copy">
+        <span>{latest ? "CONTINUE WHERE YOU LEFT OFF" : "YOUR NEXT STEP"}</span>
+
+        <h2>
+          {latest
+            ? (latest.title || latest.fileName)
+            : "Start with your first study notes"}
+        </h2>
+
+        {latest ? (
+          <>
+            <p>
+              {latest.concepts?.length || latest.stats?.concepts || 0} key concepts
+              {" · "}Last opened{" "}
+              {formatDate(latest.lastAccessedAt || latest.uploadedAt, {
+                month: "short",
+                day: "numeric"
+              })}
+            </p>
+
+            {latestBestScore !== null && (
+              <div
+                className="svls-continue-progress"
+                aria-label={`Best quiz score ${latestBestScore} percent`}
+              >
+                <span>
+                  <b>{latestBestScore}%</b> best quiz score
+                </span>
+                <i>
+                  <b style={{
+                    width: `${Math.max(0, Math.min(100, latestBestScore))}%`
+                  }} />
+                </i>
+              </div>
+            )}
+          </>
+        ) : (
+          <p>
+            Upload lecture notes to create smart summaries, visual
+            explanations, and quizzes.
+          </p>
+        )}
+      </div>
+
+      <button
+        className="svls-continue-button"
+        type="button"
+        onClick={latest ? continueLearning : () => navigate("/upload")}
+      >
+        <span className="dashboard-button-shine" aria-hidden="true" />
+        {latest ? "Continue learning" : "Upload notes"}
+        <ArrowRight size={16} />
+      </button>
+    </section>
+  </motion.div>
+)}
+
 
       <section className="svls-stat-grid" aria-label="Learning statistics">
-        <StatCard icon={FileText} label="Total documents" value={useAccountData ? (accountRemoteData?.overview.total_documents ?? "—") : displayDocuments.length} detail={useAccountData ? "Saved to your account" : "Saved in this browser"} index={0} reduceMotion={reduceMotion}/>
-        <StatCard icon={Layers3} label="Topics explored" value={topicsValue} detail="Concepts opened while learning" index={1} reduceMotion={reduceMotion}/>
-        <StatCard icon={CheckCircle2} label="Completed quizzes" value={completedQuizCount} detail="Quiz attempts completed" index={2} reduceMotion={reduceMotion}/>
-        <StatCard icon={Target} label="Learning progress" value={averageScore === null ? "—" : `${averageScore}%`} detail={averageScore === null ? "Complete a quiz to see progress" : "Average of saved quiz scores"} index={3} reduceMotion={reduceMotion}/>
+        <StatCard icon={FileText} label="Total documents" value={displayDocuments.length} detail={accountRemoteData ? "Saved to your account" : "Saved in this browser"} index={0} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={documentTrend}/>
+        <StatCard icon={Layers3} label="Topics explored" value={topicsValue} detail="Concepts opened while learning" index={1} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={topicTrend}/>
+        <StatCard icon={CheckCircle2} label="Completed quizzes" value={completedQuizCount} detail="Quiz attempts completed" index={2} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={quizTrend}/>
+        <StatCard
+          icon={Target}
+          label="Learning progress"
+          value={averageScore === null ? "No score yet" : averageScore + "%"}
+          detail={averageScore === null
+            ? remoteError ? "Reconnect to load quiz scores" : latest ? "Complete a quiz to record your first score" : "Upload notes to start tracking quiz scores"
+            : "Average of saved quiz scores"}
+          index={3}
+          reduceMotion={reduceMotion}
+          loading={dashboardDataLoading}
+          sparkline={progressTrend}
+          actionLabel={averageScore === null && !dashboardDataLoading ? (remoteError ? "Retry" : latest ? "Take a quiz" : "Upload notes") : null}
+          onAction={remoteError ? retryDashboardData : latest ? practiceQuiz : () => navigate("/upload")}
+        />
       </section>
 
-      {latest && <section className="svls-continue">
-        <div className="svls-continue-icon"><BookOpen size={22}/></div>
-        <div className="svls-continue-copy"><span>CONTINUE WHERE YOU LEFT OFF</span><h2>{latest.title || latest.fileName}</h2><p>{latest.concepts?.length || latest.stats?.concepts || 0} key concepts · Last opened {formatDate(latest.lastAccessedAt || latest.uploadedAt, { month: "short", day: "numeric" })}</p></div>
-        <button className="svls-continue-button" type="button" onClick={continueLearning}>Continue learning <ArrowRight size={16}/></button>
-      </section>}
+      
 
       <div className="svls-dashboard-lower">
-        <section className="svls-panel svls-recent-panel" aria-labelledby="svls-recent-title">
+        <motion.div className="dashboard-card-entry" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : 0.27 }}>
+          <section className="svls-panel svls-recent-panel" data-dashboard-tilt aria-labelledby="svls-recent-title">
+          <div className="dashboard-card-glare" aria-hidden="true" />
           <div className="svls-panel-heading"><div><span className="svls-kicker">PICK UP AGAIN</span><h2 id="svls-recent-title">Recent learning</h2><p>Your latest study materials are ready to reopen.</p></div><Link to="/my-learning" className="svls-view-all">View all <ArrowRight size={15}/></Link></div>
-          {remoteLoading && recentDocuments.length === 0 ? <div className="svls-empty">Loading your documents…</div> : recentDocuments.length === 0 ? <div className="svls-empty"><span className="svls-empty-icon"><FileText size={23}/></span><b>Your learning space starts here</b><p>Upload lecture notes to turn them into visual learning materials.</p><Link className="svls-primary-button" to="/upload"><UploadCloud size={16}/> Upload a document</Link></div> : <div className="svls-recent-list">
+          {dashboardDataLoading && recentDocuments.length === 0 ? <div className="svls-recent-skeleton-list" role="status" aria-label="Loading recent documents">{[0, 1, 2].map((item) => <div className="svls-recent-skeleton" key={item}><i /><span><b /><small /></span><em /></div>)}</div> : remoteError && recentDocuments.length === 0 ? <div className="svls-empty svls-sync-empty"><span className="svls-empty-icon"><AlertTriangle size={22}/></span><b>Your account learning is unavailable</b><p>Reconnect to load account data. Any documents saved in this browser remain available.</p><button className="svls-primary-button" type="button" onClick={retryDashboardData}><RotateCw size={15}/> Retry</button></div> : recentDocuments.length === 0 ? <div className="svls-empty"><span className="svls-empty-icon"><FileText size={23}/></span><b>Your learning space starts here</b><p>Upload lecture notes to turn them into visual learning materials.</p><Link className="svls-primary-button" to="/upload"><UploadCloud size={16}/> Upload a document</Link></div> : <div className="svls-recent-list">
             {recentDocuments.map((item) => {
               const ext = fileType(item.fileName);
               const sessions = displayAttempts.filter((attempt) => attempt.documentId === item.documentId);
@@ -278,44 +504,64 @@ export default function Dashboard({ view = "dashboard" }) {
               </article>;
             })}
           </div>}
-        </section>
+          </section>
+        </motion.div>
 
-        <section className="svls-panel svls-progress-panel" aria-labelledby="svls-progress-title">
+        <motion.div className="dashboard-card-entry" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : 0.32 }}>
+          <section className="svls-panel svls-progress-panel" data-dashboard-tilt aria-labelledby="svls-progress-title">
+          <div className="dashboard-card-glare" aria-hidden="true" />
           <div className="svls-panel-heading"><div><span className="svls-kicker">YOUR MOMENTUM</span><h2 id="svls-progress-title">Learning progress</h2><p>Your overall quiz performance.</p></div><BarChart3 size={21} className="svls-panel-mark"/></div>
           <div className="svls-progress-content">
-            <div className="svls-progress-ring" style={{"--progress":`${progressValue}%`}}><div><strong>{averageScore === null ? "—" : `${averageScore}%`}</strong><span>Average score</span></div></div>
+            {dashboardDataLoading
+              ? <div className="svls-progress-ring is-loading" role="status" aria-label="Loading learning progress"><div><span className="dashboard-ring-skeleton" /></div></div>
+              : <div className={"svls-progress-ring" + (averageScore === null ? " is-empty" : "")} style={{"--progress": progressValue + "%"}}>
+                <div>{averageScore === null
+                  ? <><strong>{remoteError ? "Unavailable" : "No score yet"}</strong><span>{remoteError ? "Account offline" : "Learning progress"}</span></>
+                  : <><strong>{averageScore}%</strong><span>Average score</span></>}
+                </div>
+              </div>}
             <div className="svls-progress-legend">
-              <div><i className="legend-purple"/><span>Documents saved</span><b>{displayDocuments.length}</b></div>
-              <div><i className="legend-blue"/><span>Quizzes completed</span><b>{completedQuizCount}</b></div>
-              <div><i className="legend-green"/><span>Topics explored</span><b>{topicsValue}</b></div>
+              <div><i className="legend-purple"/><span>Documents saved</span><b>{dashboardDataLoading ? <span className="dashboard-inline-skeleton" /> : displayDocuments.length}</b></div>
+              <div><i className="legend-blue"/><span>Quizzes completed</span><b>{dashboardDataLoading ? <span className="dashboard-inline-skeleton" /> : completedQuizCount}</b></div>
+              <div><i className="legend-green"/><span>Topics explored</span><b>{dashboardDataLoading ? <span className="dashboard-inline-skeleton" /> : topicsValue}</b></div>
             </div>
           </div>
-          {averageScore === null && <p className="svls-progress-note">Complete a document quiz to see your learning progress here.</p>}
+          {averageScore === null && !dashboardDataLoading && <div className="svls-progress-empty-state"><p>{remoteError ? "Your local learning stays available while account progress reconnects." : "Complete a document quiz to see your learning progress here."}</p><button className="svls-progress-cta" type="button" onClick={remoteError ? retryDashboardData : (latest ? practiceQuiz : () => navigate("/upload"))}>{remoteError ? "Retry" : (latest ? "Take a quiz" : "Upload notes")}</button></div>}
           <Link to="/my-learning" className="svls-progress-link">Explore my learning <ArrowRight size={15}/></Link>
-        </section>
+          </section>
+        </motion.div>
       </div>
 
-      <section className="svls-quick-actions" aria-label="Quick actions">
-        <Link to="/upload"><span><UploadCloud size={18}/></span><b>Upload new notes</b><ArrowRight size={15}/></Link>
-        <button type="button" onClick={continueLearning}><span><BookOpen size={18}/></span><b>Continue learning</b><ArrowRight size={15}/></button>
-        <button type="button" onClick={practiceQuiz}><span><BrainCircuit size={18}/></span><b>Practice a quiz</b><ArrowRight size={15}/></button>
-      </section>
+      <motion.section className="svls-quick-actions" aria-label="Quick actions" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : 0.37 }}>
+        <Link to="/upload" data-dashboard-tilt><div className="dashboard-card-glare" aria-hidden="true" /><span><UploadCloud size={18}/></span><b>Upload new notes</b><ArrowRight size={15}/></Link>
+        <button type="button" data-dashboard-tilt onClick={continueLearning}><div className="dashboard-card-glare" aria-hidden="true" /><span><BookOpen size={18}/></span><b>Continue learning</b><ArrowRight size={15}/></button>
+        <button type="button" data-dashboard-tilt onClick={practiceQuiz}><div className="dashboard-card-glare" aria-hidden="true" /><span><BrainCircuit size={18}/></span><b>Practice a quiz</b><ArrowRight size={15}/></button>
+      </motion.section>
     </div>;
   }
 
   return <div className={`dashboard-page wrap ${isLearningView ? "learning-page" : "overview-page"}`}>
-    <header className="dashboard-header">
-      <div><span className="dashboard-eyebrow">{isLearningView ? "YOUR LIBRARY & PROGRESS" : "YOUR LEARNING OVERVIEW"}</span><h1>{isLearningView ? "My Learning" : `Welcome back${firstNameOf(user?.full_name) ? `, ${firstNameOf(user?.full_name)}` : ""}!`}</h1><p>{isLearningView ? "Your documents, activity, and quiz progress in one place." : "Pick up where you left off or add new lecture notes."}</p><small><CalendarDays size={14} aria-hidden="true" />{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date())}</small></div>
-      <div className="dashboard-header-actions"><Link className="btn" to="/upload"><UploadCloud size={16} aria-hidden="true" />Upload New Document</Link>{latest && <button className="btn ghost" type="button" onClick={continueLearning}><ArrowRight size={15} aria-hidden="true" />Continue Learning</button>}</div>
-    </header>
+    <section className="svls-welcome my-learning-welcome" aria-label="My Learning">
+      <div className="svls-welcome-copy">
+        <span className="svls-kicker">YOUR LIBRARY &amp; PROGRESS</span>
+        <h1>My Learning</h1>
+        <p>Your documents, activity, and quiz progress in one place.</p>
+        <small className="my-learning-date"><CalendarDays size={14} aria-hidden="true" />{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date())}</small>
+        <div className="my-learning-hero-actions">
+          <Link className="btn" to="/upload"><UploadCloud size={16} aria-hidden="true" />Upload New Document</Link>
+          {latest && <button className="btn ghost" type="button" onClick={continueLearning}><ArrowRight size={15} aria-hidden="true" />Continue Learning</button>}
+        </div>
+      </div>
+      <div className="svls-hero-art my-learning-book-art" aria-hidden="true"><HolographicBook /></div>
+    </section>
 
-    {(storageWarning || actionError || remoteError) && <p className="dashboard-alert" role="alert">{actionError || remoteError || storageWarning}{remoteError&&<button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={13}/></button>}</p>}
+    <DashboardFeedback message={dashboardFeedback} details={dashboardFeedbackDetails} onRetry={retryDashboardData} retrying={remoteLoading} />
     {remoteLoading && <p className="dashboard-loading" role="status">Loading your account learning data…</p>}
 
     {!isLearningView && <section className="dashboard-stats overview-stats" aria-label="Learning statistics">
-      <StatCard icon={FileText} label="Total documents" value={useAccountData ? (accountRemoteData?.overview.total_documents ?? "—") : displayDocuments.length} detail={useAccountData ? "Saved to your account" : "Saved in this browser"} index={0} reduceMotion={reduceMotion} />
-      <StatCard icon={BrainCircuit} label="Completed learning sessions" value={useAccountData ? (accountRemoteData?.overview.quizzes_completed ?? "—") : displayAttempts.length} detail="Finished document quiz sessions" index={1} reduceMotion={reduceMotion} />
-      <StatCard icon={Target} label="Overall learning progress" value={averageScore === null ? "—" : `${averageScore}%`} detail={averageScore === null ? "Complete a quiz to see progress" : "Average of your saved quiz scores"} index={2} reduceMotion={reduceMotion} />
+      <StatCard icon={FileText} label="Total documents" value={displayDocuments.length} detail={accountRemoteData ? "Saved to your account" : "Saved in this browser"} index={0} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={documentTrend} />
+      <StatCard icon={BrainCircuit} label="Completed learning sessions" value={completedQuizCount} detail="Finished document quiz sessions" index={1} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={quizTrend} />
+      <StatCard icon={Target} label="Overall learning progress" value={averageScore === null ? "No score yet" : averageScore + "%"} detail={averageScore === null ? "Complete a quiz to see progress" : "Average of your saved quiz scores"} index={2} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={progressTrend} />
     </section>}
 
     {!isLearningView && latest && <section className="continue-card" aria-label="Continue learning"><span><BookOpen size={20}/></span><div><small>CONTINUE WHERE YOU LEFT OFF</small><h2>{latest.title || latest.fileName}</h2><p>{latest.concepts?.length || 0} key concepts · Last opened {formatDate(latest.lastAccessedAt || latest.uploadedAt, { month: "short", day: "numeric" })}</p></div><button className="btn" type="button" onClick={continueLearning}>Continue Learning <ArrowRight size={15}/></button></section>}
@@ -366,7 +612,7 @@ export default function Dashboard({ view = "dashboard" }) {
       <section className="dashboard-section" aria-labelledby="performance-title">
         <div className="dashboard-section-head compact-head"><div><span className="dashboard-eyebrow">QUIZ RESULTS</span><h2 id="performance-title">Quiz Performance</h2><p>Scores from completed quizzes.</p></div><Trophy className="section-mark" size={18} /></div>
         {remoteLoading ? <div className="dashboard-empty performance-empty" role="status">Loading quiz progress…</div> : displayAttempts.length === 0 ? <div className="dashboard-empty performance-empty"><span><BrainCircuit size={20} /></span><b>No quiz results yet</b><p>Complete a document quiz to see your performance and trend.</p>{latest && <button className="text-action" type="button" onClick={practiceQuiz}>Practice a quiz <ArrowRight size={14} /></button>}</div> : <>
-          <div className="quiz-mini-stats"><div><small>AVERAGE</small><b>{averageScore === null ? "—" : `${averageScore}%`}</b></div><div><small>COMPLETED</small><b>{useAccountData ? (accountRemoteData?.overview.quizzes_completed ?? "—") : displayAttempts.length}</b></div><div><small>BEST SCORE</small><b>{bestScore === null ? "—" : `${bestScore}%`}</b></div></div>
+          <div className="quiz-mini-stats"><div><small>AVERAGE</small><b>{averageScore === null ? "No score" : averageScore + "%"}</b></div><div><small>COMPLETED</small><b>{completedQuizCount}</b></div><div><small>BEST SCORE</small><b>{bestScore === null ? "No score" : bestScore + "%"}</b></div></div>
           <ScoreTrend attempts={displayAttempts} />
           <div className="recent-results"><b>Recent results</b>{[...displayAttempts].sort((a, b) => b.completedAt - a.completedAt).slice(0, 3).map((attempt) => <div className="recent-result" key={attempt.id}><span><strong>{attempt.documentTitle || "Document quiz"}</strong><small>{formatDate(attempt.completedAt, { month: "short", day: "numeric" })} · {attempt.score}/{attempt.total} correct</small></span><b className={attempt.percentage >= 70 ? "score-good" : "score-needs-work"}>{attempt.percentage}%</b></div>)}</div>
           <button type="button" className="text-action" onClick={practiceQuiz}>Practice a quiz <ArrowRight size={14} /></button>

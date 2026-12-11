@@ -1,5 +1,6 @@
 const SESSION_KEY = "svls.firebase.session.v1";
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY || "";
+const FIREBASE_REQUEST_TIMEOUT_MS = 15_000;
 
 export const SESSION_STORAGE_KEY = SESSION_KEY;
 export const firebaseConfigured = Boolean(apiKey && import.meta.env.VITE_FIREBASE_PROJECT_ID);
@@ -104,6 +105,25 @@ async function readFirebaseResponse(response) {
   return data;
 }
 
+async function fetchFirebase(url, options) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FIREBASE_REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (cause) {
+    if (controller.signal.aborted) {
+      throw new FirebaseAuthError(
+        "NETWORK_TIMEOUT",
+        "Firebase did not respond in time. Check your connection and try again.",
+        { cause }
+      );
+    }
+    throw cause;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function postFirebase(endpoint, payload) {
   if (!firebaseConfigured) {
     throw new FirebaseAuthError(
@@ -114,7 +134,7 @@ async function postFirebase(endpoint, payload) {
 
   let response;
   try {
-    response = await fetch(
+    response = await fetchFirebase(
       `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
@@ -123,6 +143,7 @@ async function postFirebase(endpoint, payload) {
       }
     );
   } catch (cause) {
+    if (cause instanceof FirebaseAuthError) throw cause;
     throw new FirebaseAuthError(
       "NETWORK_ERROR",
       "Could not reach Firebase. Check your internet connection and try again.",
@@ -177,6 +198,7 @@ export async function signInFirebase(email, password) {
   if (!account.idToken || !account.refreshToken || !account.localId) {
     throw new FirebaseAuthError("INVALID_RESPONSE", "Firebase returned an incomplete sign-in session. Try again.");
   }
+  let displayName = account.displayName || "";
   if (!skipEmailVerification) {
     const lookup = await postFirebase("accounts:lookup", { idToken: account.idToken });
     const profile = lookup.users?.[0];
@@ -206,6 +228,7 @@ export async function signInFirebase(email, password) {
         }
       );
     }
+    displayName = profile.displayName || displayName;
   }
 
   const session = {
@@ -214,15 +237,51 @@ export async function signInFirebase(email, password) {
     expiresAt: Date.now() + Number(account.expiresIn || 3600) * 1000,
     localId: account.localId,
     email: account.email || email,
+    displayName,
   };
   writeSession(session);
   return session;
 }
 
+export async function updateFirebaseDisplayName(value) {
+  const displayName = String(value || "").trim();
+  if (!displayName || displayName.length > 160) {
+    throw new FirebaseAuthError("INVALID_DISPLAY_NAME", "Enter a name with 1 to 160 characters.");
+  }
+
+  const idToken = await refreshIdToken();
+  const session = readSession();
+  if (!idToken || !session) {
+    throw new FirebaseAuthError("SESSION_EXPIRED", "Sign in again to update your name.");
+  }
+
+  const account = await postFirebase("accounts:update", {
+    idToken,
+    displayName,
+    returnSecureToken: true,
+  });
+  if (account.localId && account.localId !== session.localId) {
+    throw new FirebaseAuthError("INVALID_RESPONSE", "Firebase returned a profile for a different account.");
+  }
+
+  const expiresIn = Number(account.expiresIn);
+  const updatedSession = {
+    ...session,
+    idToken: account.idToken || idToken,
+    refreshToken: account.refreshToken || session.refreshToken,
+    expiresAt: Number.isFinite(expiresIn) && expiresIn > 0 ? Date.now() + expiresIn * 1000 : session.expiresAt,
+    localId: account.localId || session.localId,
+    email: account.email || session.email,
+    displayName: account.displayName || displayName,
+  };
+  writeSession(updatedSession);
+  return updatedSession;
+}
+
 async function refreshRequest(refreshToken) {
   let response;
   try {
-    response = await fetch(
+    response = await fetchFirebase(
       `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
@@ -231,6 +290,7 @@ async function refreshRequest(refreshToken) {
       }
     );
   } catch (cause) {
+    if (cause instanceof FirebaseAuthError) throw cause;
     throw new FirebaseAuthError(
       "NETWORK_ERROR",
       "Could not refresh your sign-in session because Firebase is unreachable. Check your connection and retry.",

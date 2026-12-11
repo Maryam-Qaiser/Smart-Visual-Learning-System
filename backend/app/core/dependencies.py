@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -32,6 +34,18 @@ def current_user(
             profile_image=claims.get("picture"),
         )
         db.add(user)
-        db.commit()
-        db.refresh(user)
+        try:
+            db.commit()
+            db.refresh(user)
+        except Exception as exc:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            logging.getLogger(__name__).error(
+                "Account profile synchronization failed (%s).", type(exc).__name__
+            )
+            raise HTTPException(
+                503, "Your account profile could not be synchronized. Please retry shortly."
+            ) from None
     return user

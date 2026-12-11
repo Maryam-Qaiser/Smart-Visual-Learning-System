@@ -1,0 +1,386 @@
+/* Learning workspace: calmer hierarchy, clearer tool navigation, and less visual noise. */
+.demo-intro.wrap {
+  width: min(1280px, calc(100% - 48px));
+  min-height: 0;
+  align-items: flex-end;
+  gap: 28px;
+  padding-block: 36px 20px;
+}
+
+.demo-intro > div { max-width: 760px; }
+.demo-intro .eyebrow { margin-bottom: 12px; }
+.demo-intro h1 { max-width: 780px; font-size: clamp(29px, 3.6vw, 43px); line-height: 1.12; letter-spacing: -.045em; }
+.demo-intro p { max-width: 640px; margin-top: 10px; font-size: 14px; line-height: 1.65; color: var(--svls-muted); }
+.demo-intro > .btn { flex: 0 0 auto; min-height: 46px; }
+
+.demo-banner {
+  width: min(1280px, calc(100% - 48px));
+  min-height: 58px;
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-radius: 14px;
+  background: rgba(28, 22, 38, .82);
+  box-shadow: 0 8px 24px rgba(4, 2, 9, .12);
+}
+.demo-banner > svg { color: #a98ad7; }
+.demo-banner > span { min-width: 0; font-size: 12px; line-height: 1.5; color: #c9bfd3; }
+.demo-banner > span b { color: #eee6f7; }
+.demo-switch { display: flex; align-items: center; gap: 6px; }
+.demo-switch button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(224, 211, 241, .13);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .025);
+  color: #b9aec5;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.demo-switch button:hover { border-color: rgba(181, 139, 245, .42); color: #f5f0fb; }
+.demo-switch button.on { border-color: rgba(181, 139, 245, .42); background: rgba(181, 139, 245, .14); color: #f2eaff; }
+
+.ws-adaptive {
+  width: min(1440px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 0 0 28px;
+}
+.ws-adaptive .ws-bar {
+  position: sticky;
+  z-index: 28;
+  top: 8px;
+  display: grid;
+  grid-template-columns: minmax(210px, .9fr) auto minmax(150px, .55fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid rgba(224, 211, 241, .13);
+  border-radius: 16px;
+  background: rgba(20, 16, 28, .93);
+  box-shadow: 0 12px 30px rgba(3, 1, 8, .2);
+  backdrop-filter: blur(18px);
+}
+.ws-adaptive .ws-doc { min-width: 0; gap: 11px; }
+.ws-adaptive .ws-doc-icon { width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid rgba(181, 139, 245, .2); background: rgba(181, 139, 245, .1); color: #c4a9eb; }
+.ws-adaptive .ws-doc-copy { min-width: 0; }
+.ws-adaptive .ws-doc-copy h1 { max-width: 290px; overflow: hidden; margin: 0 0 3px; font: 650 13px/1.35 var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.ws-adaptive .ws-doc-copy p { margin: 0; }
+.ws-adaptive .ws-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 9px; line-height: 1.35; }
+.ws-adaptive .ws-chip.ready { color: #9ed4c8; }
+.ws-adaptive .ws-chip.sample { color: #c2b2d8; }
+.ws-adaptive .ws-tools { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.ws-adaptive .ws-tools button {
+  min-width: max-content;
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #b8adbf;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+.ws-adaptive .ws-tools button:hover { color: #f4edf9; background: rgba(255, 255, 255, .045); }
+.ws-adaptive .ws-tools button.on { border-color: rgba(181, 139, 245, .27); background: rgba(181, 139, 245, .12); color: #eadcfb; box-shadow: inset 0 1px rgba(255, 255, 255, .04); }
+.ws-adaptive .ws-tools button.on svg { color: #c1a1ea; }
+.ws-adaptive .ws-actions { min-width: 0; display: flex; justify-content: flex-end; }
+.ws-adaptive .ws-actions .btn { min-height: 40px; padding-inline: 12px; font-size: 11px; white-space: nowrap; }
+
+.ws-adaptive .ws-grid,
+.ws-adaptive .ws-grid.is-focused {
+  grid-template-columns: minmax(210px, .78fr) minmax(0, 2fr) minmax(265px, .95fr);
+  grid-template-areas: "concepts stage explanation";
+  align-items: start;
+  gap: 13px;
+}
+.ws-adaptive .ws-grid > .ws-side { grid-area: concepts; }
+.ws-adaptive .ws-grid > .ws-stage { grid-area: stage; }
+.ws-adaptive .ws-grid > .ws-explain { grid-area: explanation; }
+.ws-adaptive .ws-grid.concepts-hidden {
+  grid-template-columns: minmax(0, 2fr) minmax(265px, .95fr);
+  grid-template-areas: "stage explanation";
+}
+.ws-adaptive .ws-grid.explanation-hidden {
+  grid-template-columns: minmax(210px, .78fr) minmax(0, 2fr);
+  grid-template-areas: "concepts stage";
+}
+.ws-adaptive .ws-grid.concepts-hidden.explanation-hidden,
+.ws-adaptive .ws-grid.is-focused {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "stage";
+}
+.ws-adaptive .ws-side,
+.ws-adaptive .ws-stage,
+.ws-adaptive .ws-explain {
+  min-width: 0;
+  border: 1px solid rgba(224, 211, 241, .12);
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(32, 26, 43, .96), rgba(22, 18, 30, .98));
+  box-shadow: 0 14px 38px rgba(3, 1, 8, .19), inset 0 1px rgba(255, 255, 255, .025);
+}
+.ws-adaptive .ws-side { position: sticky; top: 88px; max-height: calc(100dvh - 102px); overflow: auto; }
+.ws-adaptive .ws-docinfo { padding: 17px 16px 13px; border-bottom-color: rgba(224, 211, 241, .1); }
+.ws-adaptive .ws-docinfo small,
+.ws-adaptive .ws-concepts-heading small { color: #b8a9ca; font-size: 10px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.ws-adaptive .ws-docinfo b { display: block; margin-top: 5px; color: #f0eaf5; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ws-adaptive .ws-docinfo ul { margin-top: 12px; gap: 6px; }
+.ws-adaptive .ws-docinfo li { color: #a99db5; font-size: 10px; }
+.ws-adaptive .ws-docinfo li span { color: #e0d5eb; font-weight: 700; }
+.ws-adaptive .ws-concepts { padding: 14px 12px; }
+.ws-adaptive .ws-concepts-heading { margin: 0 3px 10px; }
+.ws-adaptive .ws-concepts-heading span { min-width: 24px; min-height: 24px; display: grid; place-items: center; border: 1px solid rgba(181, 139, 245, .17); border-radius: 8px; background: rgba(181, 139, 245, .08); color: #d6c1ef; font-size: 10px; }
+.ws-adaptive .ws-concept-search { min-height: 38px; margin-bottom: 9px; border-color: rgba(224, 211, 241, .12); border-radius: 10px; background: rgba(10, 8, 15, .24); color: #9e91ad; }
+.ws-adaptive .ws-concept-search input { min-width: 0; color: #eee7f4; font-size: 11px; }
+.ws-adaptive .ws-concept-search input::placeholder { color: #847990; }
+.ws-adaptive .ws-concepts ol { display: grid; gap: 4px; }
+.ws-adaptive .ws-concepts button { width: 100%; min-height: 38px; padding: 5px 8px; gap: 9px; border: 1px solid transparent; border-radius: 9px; color: #bdb1ca; text-align: left; transition: background .16s ease, color .16s ease, border-color .16s ease; }
+.ws-adaptive .ws-concepts button:hover { background: rgba(255, 255, 255, .04); color: #f4edf9; }
+.ws-adaptive .ws-concepts button.on { border-color: rgba(181, 139, 245, .2); background: rgba(181, 139, 245, .1); color: #efe5fa; }
+.ws-adaptive .ws-concept-index { color: #8f819e; font-size: 9px; font-variant-numeric: tabular-nums; }
+.ws-adaptive .ws-concepts button.on .ws-concept-index { color: #c7a9ed; }
+
+.ws-adaptive .ws-stage { overflow: hidden; }
+.ws-adaptive .ws-stage-toolbar { min-height: 50px; padding: 7px 12px; border-bottom-color: rgba(224, 211, 241, .1); background: rgba(255, 255, 255, .012); }
+.ws-adaptive .ws-stage-context { color: #9e8ab7; font-size: 9px; letter-spacing: .14em; }
+.ws-adaptive .ws-panel-toggle { min-height: 34px; padding-inline: 9px; border-radius: 9px; background: rgba(255, 255, 255, .025); color: #b9adca; font-size: 10px; }
+.ws-adaptive .ws-stage-head { align-items: flex-end; gap: 14px; padding: 19px 20px 15px; }
+.ws-adaptive .ws-kicker { color: #ac91d2; font-size: 9px; letter-spacing: .13em; }
+.ws-adaptive .ws-stage-head h2,
+.ws-adaptive .ws-focused-heading h2 { margin: 5px 0 4px; color: #f2edf7; font: 650 clamp(20px, 2.3vw, 28px)/1.2 var(--font-display); letter-spacing: -.035em; }
+.ws-adaptive .ws-stage-head p,
+.ws-adaptive .ws-focused-heading p { margin: 0; color: #b4a9bf; font-size: 12px; line-height: 1.6; }
+.ws-adaptive .ws-stepper { flex: 0 0 auto; gap: 8px; }
+.ws-adaptive .ws-stepper span { color: #c3b6d0; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ws-adaptive .ws-stepper button { width: 38px; min-width: 38px; min-height: 38px; border: 1px solid rgba(224, 211, 241, .13); border-radius: 10px; background: rgba(255, 255, 255, .025); color: #d1c5df; }
+.ws-adaptive .ws-stepper button:hover { border-color: rgba(181, 139, 245, .4); background: rgba(181, 139, 245, .1); }
+.ws-adaptive .ve { margin: 0 13px 13px; border-color: rgba(224, 211, 241, .11); border-radius: 13px; background: linear-gradient(150deg, rgba(27, 22, 37, .95), rgba(17, 14, 24, .98)); }
+.ws-adaptive .ve-heading { padding-inline: 16px; }
+.ws-adaptive .ve-heading h3 { color: #e7dbee; font-size: 14px; }
+.ws-adaptive .ve-heading p { color: #a99db5; font-size: 11px; line-height: 1.55; }
+.ws-adaptive .ve-toolbar { border-color: rgba(224, 211, 241, .1); background: rgba(13, 10, 19, .52); }
+.ws-adaptive .ws-explain { position: sticky; top: 88px; max-height: calc(100dvh - 102px); overflow: auto; }
+.ws-adaptive .ws-explain-head { padding: 17px 17px 14px; border-bottom-color: rgba(224, 211, 241, .1); }
+.ws-adaptive .ws-explain-head small { color: #a88dc8; font-size: 9px; font-weight: 750; letter-spacing: .12em; }
+.ws-adaptive .ws-explain-head h3 { margin: 5px 0 0; color: #efe8f5; font-size: 17px; }
+.ws-adaptive .ws-level-tabs { display: flex; gap: 4px; margin: 14px 13px 0; padding: 4px; border: 1px solid rgba(224, 211, 241, .1); border-radius: 11px; background: rgba(9, 7, 13, .28); }
+.ws-adaptive .ws-level-tabs button { flex: 1; min-height: 34px; padding: 0 4px; border-radius: 8px; color: #a99db5; font-size: 9px; }
+.ws-adaptive .ws-level-tabs button[aria-selected="true"] { background: rgba(181, 139, 245, .14); color: #eadcfb; }
+.ws-adaptive .ws-explain-body { padding: 15px 17px; }
+.ws-adaptive .ws-explain-body p { color: #d2c8db; font-size: 13px; line-height: 1.75; }
+.ws-adaptive .ws-voice,
+.ws-adaptive .ws-related { margin: 0 13px 13px; padding: 12px; border-color: rgba(224, 211, 241, .1); border-radius: 12px; background: rgba(255, 255, 255, .018); }
+.ws-adaptive .ws-voice h4,
+.ws-adaptive .ws-related h4 { color: #d9cde4; font-size: 11px; }
+.ws-adaptive .ws-related button { min-height: 34px; border-color: rgba(224, 211, 241, .11); border-radius: 8px; background: rgba(255, 255, 255, .025); color: #baadca; font-size: 10px; }
+.ws-adaptive .ws-empty-concepts { margin: 13px; border-radius: 13px; background: rgba(255, 255, 255, .025); }
+.ws-adaptive .ws-focused-heading { padding: 21px 22px 6px; }
+.ws-adaptive.mode-summary .ws-summary-body,
+.ws-adaptive.mode-quiz .ws-practice { padding: 12px 20px 20px; }
+.ws-adaptive .ws-practice>.panel { background: rgba(17, 13, 24, .45); }
+.ws-adaptive .ws-practice .options button { border: 1px solid rgba(224, 211, 241, .12); }
+.ws-adaptive .ws-practice .options button:hover { border-color: rgba(181, 139, 245, .34); background: rgba(181, 139, 245, .08); }
+.ws-adaptive .ws-practice .flash { border-color: rgba(181, 139, 245, .22); background: linear-gradient(150deg, rgba(45, 32, 61, .9), rgba(24, 18, 34, .98)); }
+.demo-cta.wrap { width: min(1280px, calc(100% - 48px)); margin-block: 8px 52px; }
+
+@media (max-width: 1120px) {
+  .ws-adaptive .ws-bar { grid-template-columns: minmax(180px, .8fr) minmax(0, 1.5fr); }
+  .ws-adaptive .ws-actions { display: none; }
+  .ws-adaptive .ws-grid { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.8fr); grid-template-areas: "concepts stage" "explanation explanation"; }
+  .ws-adaptive .ws-grid.concepts-hidden { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "explanation"; }
+  .ws-adaptive .ws-grid.explanation-hidden { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.8fr); grid-template-areas: "concepts stage"; }
+  .ws-adaptive .ws-grid.concepts-hidden.explanation-hidden,
+  .ws-adaptive .ws-grid.is-focused { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage"; }
+  .ws-adaptive .ws-explain { position: static; max-height: none; }
+  .ws-adaptive .ws-level-tabs { max-width: 420px; }
+}
+
+@media (max-width: 760px) {
+  .demo-intro.wrap { width: calc(100% - 32px); align-items: flex-start; flex-direction: column; gap: 14px; padding-block: 27px 16px; }
+  .demo-intro h1 { font-size: clamp(26px, 7vw, 34px); }
+  .demo-intro p { margin-top: 8px; font-size: 12px; }
+  .demo-banner { width: calc(100% - 32px); grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; margin-bottom: 9px; padding: 10px 11px; }
+  .demo-banner > span { font-size: 10px; }
+  .demo-switch { grid-column: 1 / -1; overflow-x: auto; padding: 1px 0; }
+  .ws-adaptive { width: calc(100% - 32px); }
+  .ws-adaptive .ws-bar { position: static; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 9px; padding: 9px; }
+  .ws-adaptive .ws-doc-copy h1 { max-width: calc(100vw - 100px); }
+  .ws-adaptive .ws-tools { justify-content: flex-start; width: 100%; padding-bottom: 2px; }
+  .ws-adaptive .ws-tools button { min-height: 40px; padding-inline: 11px; }
+  .ws-adaptive .ws-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "concepts" "stage" "explanation"; gap: 9px; }
+  .ws-adaptive .ws-grid.concepts-hidden { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "explanation"; }
+  .ws-adaptive .ws-grid.explanation-hidden { grid-template-columns: minmax(0, 1fr); grid-template-areas: "concepts" "stage"; }
+  .ws-adaptive .ws-grid.concepts-hidden.explanation-hidden,
+  .ws-adaptive .ws-grid.is-focused { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage"; }
+  .ws-adaptive .ws-side { position: static; grid-column: auto; max-height: none; }
+  .ws-adaptive .ws-docinfo { display: none; }
+  .ws-adaptive .ws-concepts { padding: 10px; }
+  .ws-adaptive .ws-concepts ol { display: flex; gap: 6px; overflow-x: auto; padding: 3px 0 6px; }
+  .ws-adaptive .ws-concepts li { flex: 0 0 auto; }
+  .ws-adaptive .ws-concepts button { width: auto; min-height: 36px; white-space: nowrap; }
+  .ws-adaptive .ws-stage-toolbar { min-height: 44px; padding-inline: 8px; }
+  .ws-adaptive .ws-panel-toggle { min-height: 32px; padding-inline: 7px; font-size: 9px; }
+  .ws-adaptive .ws-stage-context { display: none; }
+  .ws-adaptive .ws-stage-head { align-items: flex-start; padding: 15px 14px 12px; }
+  .ws-adaptive .ws-stage-head h2 { font-size: 22px; }
+  .ws-adaptive .ws-stage-head p { font-size: 11px; }
+  .ws-adaptive .ws-stepper { gap: 4px; }
+  .ws-adaptive .ws-stepper button { width: 34px; min-width: 34px; min-height: 34px; }
+  .ws-adaptive .ve { margin: 0 8px 8px; }
+  .ws-adaptive .ws-explain { position: static; grid-column: auto; max-height: none; }
+  .ws-adaptive .ws-focused-heading { padding: 17px 15px 4px; }
+  .ws-adaptive.mode-summary .ws-summary-body,
+  .ws-adaptive.mode-quiz .ws-practice { padding: 8px 12px 14px; }
+  .demo-cta.wrap { width: calc(100% - 32px); margin-block: 6px 34px; }
+}
+
+@media (max-width: 420px) {
+  .demo-intro > .btn { width: 100%; justify-content: center; }
+  .demo-banner { align-items: start; }
+  .ws-adaptive .ws-tools button { gap: 6px; padding-inline: 9px; font-size: 10px; }
+  .ws-adaptive .ws-stage-head { flex-direction: column; }
+  .ws-adaptive .ws-stepper { align-self: flex-start; }
+  .ws-adaptive .ws-panel-toggle span { max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-switch button, .ws-adaptive .ws-tools button, .ws-adaptive .ws-concepts button { transition: none; }
+}
+/* Keyboard accessibility for learning tool tabs */
+
+.ws-adaptive .ws-tools button:focus-visible {
+  outline: 2px solid #75e5dc;
+  outline-offset: 3px;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="light"] .ws-adaptive .ws-tools button:focus-visible {
+  outline-color: #77529b;
+}
+/* Keyboard focus for Summary section tabs */
+
+.ws-adaptive .ws-summary .tabs button:focus-visible {
+  outline: 2px solid #75e5dc;
+  outline-offset: 3px;
+  position: relative;
+  z-index: 2;
+}
+
+html[data-theme="light"] .ws-adaptive .ws-summary .tabs button:focus-visible {
+  outline-color: #77529b;
+}
+
+
+/* Mobile workspace: improve touch targets and control labels */
+
+.ws-adaptive .ws-panel-toggle,
+.ws-adaptive .ws-stepper button,
+.ws-adaptive .ws-concepts button,
+.ws-adaptive .cg-zoom button,
+.ws-adaptive .cg-matches button,
+.ws-adaptive .ve-controls button,
+.ws-adaptive .ve-related button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+/* Concept navigation */
+.ws-adaptive .ws-concepts button {
+  padding: 8px 12px;
+}
+
+/* Previous / next concept controls */
+.ws-adaptive .ws-stepper button {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Concept map zoom controls */
+.ws-adaptive .cg-zoom button {
+  width: 44px;
+  height: 44px;
+}
+
+/* Visual explanation playback controls */
+.ws-adaptive .ve-controls button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+.ws-adaptive .ve-controls .ve-play {
+  min-width: 88px;
+}
+
+/* Search fields */
+.ws-adaptive .ws-concept-search,
+.ws-adaptive .cg-search {
+  min-height: 44px;
+}
+
+/* Related concept buttons */
+.ws-adaptive .ve-related button,
+.ws-adaptive .ws-related button {
+  min-height: 44px;
+  padding: 9px 12px;
+}
+
+/* Keep panel toggle labels visible on mobile */
+@media (max-width: 600px) {
+  .ws-adaptive .ws-stage-toolbar {
+    min-height: 54px;
+    gap: 5px;
+  }
+
+  .ws-adaptive .ws-panel-toggle {
+    min-height: 44px;
+    padding-inline: 9px;
+    gap: 6px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .ws-adaptive .ws-panel-toggle span {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+    font-size: 10px;
+  }
+}
+
+/* Visible keyboard focus */
+.ws-adaptive :is(
+  .ws-panel-toggle,
+  .ws-stepper button,
+  .cg-zoom button,
+  .ve-controls button,
+  .ws-concepts button,
+  .ws-related button
+):focus-visible {
+  outline: 2px solid #75e5dc;
+  outline-offset: 2px;
+}
+
+html[data-theme="light"] .ws-adaptive :is(
+  .ws-panel-toggle,
+  .ws-stepper button,
+  .cg-zoom button,
+  .ve-controls button,
+  .ws-concepts button,
+  .ws-related button
+):focus-visible {
+  outline-color: #77529b;
+}

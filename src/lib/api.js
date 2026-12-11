@@ -1,6 +1,7 @@
 import { refreshIdToken, firebaseConfigured, signOutFirebase } from "../auth/firebaseRest.js";
 
 const base = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const API_REQUEST_TIMEOUT_MS = 15_000;
 export const apiConfigured = Boolean(import.meta.env.VITE_API_URL);
 
 export class ApiError extends Error {
@@ -72,9 +73,26 @@ export async function apiRequest(path, options = {}) {
   }
 
   let response;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_REQUEST_TIMEOUT_MS);
+  const callerSignal = fetchOptions.signal;
+  const abortFromCaller = () => controller.abort(callerSignal.reason);
+  if (callerSignal?.aborted) abortFromCaller();
+  else callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
   try {
-    response = await fetch(`${base}${path}`, { ...fetchOptions, headers });
+    response = await fetch(`${base}${path}`, { ...fetchOptions, headers, signal: controller.signal });
   } catch (cause) {
+    if (timedOut) {
+      throw new ApiError(
+        "The account service did not respond in time. Your browser-saved learning is still available; try again shortly.",
+        0,
+        cause
+      );
+    }
     const reason = await diagnoseNetworkFailure();
     // The failure is still reported as an error; the diagnostic only says which kind it was.
     console.error(`[SVLS] Request to ${base}${path} failed (${reason.code}).`, cause);
@@ -83,6 +101,9 @@ export async function apiRequest(path, options = {}) {
       0,
       cause
     );
+  } finally {
+    window.clearTimeout(timeoutId);
+    callerSignal?.removeEventListener("abort", abortFromCaller);
   }
 
   if (response.status === 401) {

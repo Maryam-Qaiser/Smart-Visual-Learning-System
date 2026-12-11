@@ -2,6 +2,7 @@
 const DOCS_KEY = "svls.documents.v1";
 const EVENTS_KEY = "svls.activity.v1";
 const QUIZZES_KEY = "svls.quiz-attempts.v1";
+const FLASHCARDS_KEY = "svls.flashcard-bookmarks.v1";
 const MAX_EVENTS = 10000;
 const MAX_ATTEMPTS = 3000;
 let activeScope = "local";
@@ -34,6 +35,39 @@ export function createDocumentId() {
 export const getSavedDocuments = () => readList(DOCS_KEY);
 export const getActivityEvents = () => readList(EVENTS_KEY);
 export const getQuizAttempts = () => readList(QUIZZES_KEY);
+
+function flashcardBookmarkKey(documentId, ownerUid) {
+  const owner = ownerUid ? `account.${encodeURIComponent(String(ownerUid))}` : "local";
+  return `${FLASHCARDS_KEY}.${owner}.${encodeURIComponent(String(documentId))}`;
+}
+
+export function flashcardId(card) {
+  const value = `${String(card?.[0] || "").trim()}\u0000${String(card?.[1] || "").trim()}`.toLowerCase();
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `fc-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export function getFlashcardBookmarks(documentId, ownerUid = null) {
+  try {
+    const raw = storage()?.getItem(flashcardBookmarkKey(documentId, ownerUid));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? [...new Set(parsed.filter((id) => typeof id === "string"))] : [];
+  } catch { return []; }
+}
+
+export function saveFlashcardBookmarks(documentId, cardIds, ownerUid = null) {
+  const ids = [...new Set((cardIds || []).filter((id) => typeof id === "string" && id.length <= 128))];
+  try {
+    const store = storage();
+    if (!store) return false;
+    store.setItem(flashcardBookmarkKey(documentId, ownerUid), JSON.stringify(ids));
+    return true;
+  } catch { return false; }
+}
 
 export function saveDocumentToLibrary(document) {
   const documents = [document, ...getSavedDocuments().filter((item) => item.documentId !== document.documentId)];

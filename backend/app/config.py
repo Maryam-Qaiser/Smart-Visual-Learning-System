@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     firebase_project_id: str = ""
     firebase_service_account_path: str = ""
     firebase_service_account_json: str = ""
-    cors_allowed_origins: str = "http://localhost:5173"
+    cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175"
     max_upload_bytes: int = 20 * 1024 * 1024
     local_storage_dir: Path = Path("data/uploads")
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
