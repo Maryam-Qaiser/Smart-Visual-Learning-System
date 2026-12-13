@@ -11,7 +11,7 @@ import { setRobotMode } from "../lib/robotState.js";
 import { withoutFirebaseStorageFetchNotice } from "../lib/uiMessages.js";
 import HolographicBook from "../components/HolographicBook.jsx";
 
-const RobotMascot = lazy(() => import("../components/RobotMascot.jsx"));
+const GraduationCapOrbit = lazy(() => import("../components/GraduationCapOrbit.jsx"));
 
 const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const formatDate = (value, options = { month: "short", day: "numeric", year: "numeric" }) => value ? new Intl.DateTimeFormat(undefined, options).format(new Date(value)) : "Not yet accessed";
@@ -64,21 +64,72 @@ function scoreTrend(attempts) {
     .map((attempt) => Number(attempt.percentage));
 }
 
-function Sparkline({ values, label }) {
-  const points = values.length > 1
-    ? values.map((value, index) => {
-      const minimum = Math.min(...values);
-      const maximum = Math.max(...values);
-      const spread = maximum - minimum || 1;
-      const x = 3 + (index / (values.length - 1)) * 94;
-      const y = 24 - ((value - minimum) / spread) * 18;
-      return (index === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
-    }).join(" ")
-    : "";
-  return points
-    ? <svg className="dashboard-stat-sparkline" viewBox="0 0 100 28" role="img" aria-label={label}><path d={points} /></svg>
-    : <span className="dashboard-stat-sparkline is-empty" aria-hidden="true"><i /></span>;
+
+
+
+function Sparkline({ values, label, tone = 0 }) {
+  const validValues = values.map(Number).filter(Number.isFinite);
+  const hasActivity = validValues.some((value) => value > 0);
+
+  if (!hasActivity) {
+    return (
+      <span
+        className={`dashboard-stat-sparkline is-empty tone-${tone}`}
+        aria-hidden="true"
+      />
+    );
+  }
+
+  // Keep zero as the baseline so graph height reflects real values.
+  const maxValue = Math.max(4, ...validValues);
+  const scaleMax = maxValue * 1.25;
+
+  const points = validValues.map((value, index) => ({
+    x: 3 + (index / Math.max(1, validValues.length - 1)) * 94,
+    y: 25 - (Math.max(0, value) / scaleMax) * 19,
+  }));
+
+  // Smooth curve through actual data points.
+  const line = points.map((point, index) => {
+    if (index === 0) return `M ${point.x} ${point.y}`;
+
+    const previous = points[index - 1];
+    const before = points[index - 2] || previous;
+    const next = points[index + 1] || point;
+
+    const cp1x = previous.x + (point.x - before.x) / 6;
+    const cp1y = previous.y + (point.y - before.y) / 6;
+    const cp2x = point.x - (next.x - previous.x) / 6;
+    const cp2y = point.y - (next.y - previous.y) / 6;
+
+    return `C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${point.x} ${point.y}`;
+  }).join(" ");
+
+  const first = points[0];
+  const last = points[points.length - 1];
+  const area = `${line} L ${last.x} 28 L ${first.x} 28 Z`;
+
+  return (
+    <svg
+      className={`dashboard-stat-sparkline tone-${tone}`}
+      viewBox="0 0 100 28"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={label}
+    >
+      <path className="sparkline-area" d={area} />
+      <path className="sparkline-line" d={line} />
+      <circle
+        className="sparkline-dot"
+        cx={last.x}
+        cy={last.y}
+        r="2.5"
+      />
+    </svg>
+  );
 }
+
+
 
 function AnimatedValue({ value, reduceMotion }) {
   const match = /^(-?\d+(?:\.\d+)?)(%)?$/.exec(String(value));
@@ -116,6 +167,7 @@ function DashboardFeedback({ message, details, onRetry, retrying }) {
       ? "Some account learning data couldn’t be loaded. Your saved documents are still available."
       : String(message);
 
+  /*
   return <div className="dashboard-feedback" role="alert">
     <span className="dashboard-feedback-icon"><AlertTriangle size={17} aria-hidden="true" /></span>
     <p>{friendly}</p>
@@ -126,8 +178,10 @@ function DashboardFeedback({ message, details, onRetry, retrying }) {
       <summary>Details</summary><p>{raw}</p>
     </details>}
   </div>;
-}
+  */
 
+  return null;
+}
 function handleDashboardPointerMove(event) {
   if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const surface = event.target instanceof Element ? event.target.closest("[data-dashboard-tilt]") : null;
@@ -231,7 +285,11 @@ function StatCard({ icon: Icon, label, value, detail, index, reduceMotion, loadi
       {actionLabel && !loading
         ? <button className="dashboard-stat-action" type="button" onClick={onAction} aria-label={`${actionLabel}. ${detail}`} title={detail}>{actionLabel}<ArrowRight size={13} aria-hidden="true" /></button>
         : <span className="dashboard-stat-detail">{detail}</span>}
-      <Sparkline values={sparkline || []} label={label + " trend over recent activity"} />
+     <Sparkline
+  values={sparkline || []}
+  label={label + " trend over recent activity"}
+  tone={index}
+/>
     </article>
   </motion.div>;
 }
@@ -299,10 +357,96 @@ export default function Dashboard({ view = "dashboard" }) {
   const localBestScore = displayAttempts.length ? Math.max(...displayAttempts.map((item) => Number(item.percentage) || 0)) : null;
   const bestScore = accountRemoteData ? (accountRemoteData.overview.best_quiz_score ?? localBestScore) : localBestScore;
   const dashboardDataLoading = !scopeReady || remoteLoading || (useAccountData && !accountRemoteData && !remoteError);
-  const documentTrend = useMemo(() => weeklyCumulativeTrend(displayDocuments.map((item) => item.uploadedAt || item.analyzedAt).filter(Boolean)), [displayDocuments]);
-  const topicTrend = useMemo(() => weeklyCumulativeTrend(displayEvents.filter((event) => event.type === "topic_view").map((event) => event.at).filter(Boolean)), [displayEvents]);
-  const quizTrend = useMemo(() => weeklyCumulativeTrend(displayAttempts.map((item) => item.completedAt).filter(Boolean)), [displayAttempts]);
-  const progressTrend = useMemo(() => scoreTrend(displayAttempts), [displayAttempts]);
+  
+const documentTrend = useMemo(
+  () => weeklyDailyTrend(
+    displayDocuments.map((item) => item.uploadedAt || item.analyzedAt).filter(Boolean)
+  ),
+  [displayDocuments]
+);
+
+const topicTrend = useMemo(
+  () => weeklyDailyTrend(
+    displayEvents
+      .filter((event) => event.type === "topic_view")
+      .map((event) => event.at)
+      .filter(Boolean)
+  ),
+  [displayEvents]
+);
+
+const quizTrend = useMemo(
+  () => weeklyDailyTrend(
+    displayAttempts.map((item) => item.completedAt).filter(Boolean)
+  ),
+  [displayAttempts]
+);
+
+const progressTrend = useMemo(
+  () => weeklyScoreTrend(displayAttempts),
+  [displayAttempts]
+);
+  
+function weeklyDailyTrend(timestamps) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    return { date, count: 0 };
+  });
+
+  const validTimes = timestamps
+    .map((value) => new Date(value).getTime())
+    .filter(Number.isFinite);
+
+  validTimes.forEach((time) => {
+    const activityDate = new Date(time);
+    activityDate.setHours(0, 0, 0, 0);
+
+    const day = days.find(
+      (item) => item.date.getTime() === activityDate.getTime()
+    );
+
+    if (day) day.count += 1;
+  });
+
+  return days.map((day) => day.count);
+}
+
+function weeklyScoreTrend(attempts) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    return { date, scores: [] };
+  });
+
+  attempts.forEach((attempt) => {
+    const time = new Date(attempt.completedAt).getTime();
+    const score = Number(attempt.percentage);
+
+    if (!Number.isFinite(time) || !Number.isFinite(score)) return;
+
+    const date = new Date(time);
+    date.setHours(0, 0, 0, 0);
+
+    const day = days.find(
+      (item) => item.date.getTime() === date.getTime()
+    );
+
+    if (day) day.scores.push(score);
+  });
+
+  return days.map((day) =>
+    day.scores.length
+      ? Math.round(day.scores.reduce((sum, score) => sum + score, 0) / day.scores.length)
+      : null
+  );
+}
   const dashboardFeedback = withoutFirebaseStorageFetchNotice(actionError || remoteError || storageWarning);
   const dashboardFeedbackDetails = withoutFirebaseStorageFetchNotice(remoteError || actionError || storageWarning);
   const retryDashboardData = remoteError ? () => setRefreshKey((value) => value + 1) : undefined;
@@ -380,7 +524,7 @@ export default function Dashboard({ view = "dashboard" }) {
         </motion.div>
         <div className="svls-hero-art">
           <Suspense fallback={<div className="svls-robot-load-fallback" aria-hidden="true" />}>
-            <RobotMascot name={firstName} />
+            <GraduationCapOrbit />
           </Suspense>
         </div>
       </section>
@@ -394,71 +538,7 @@ export default function Dashboard({ view = "dashboard" }) {
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: reduceMotion ? 0 : 0.35 }}
   >
-    <section
-      className="svls-continue"
-      data-dashboard-tilt
-      aria-label={latest ? "Continue learning" : "Get started"}
-    >
-      <div className="dashboard-card-glare" aria-hidden="true" />
-
-      <div className="svls-continue-icon">
-        {latest ? <BookOpen size={22} /> : <UploadCloud size={22} />}
-      </div>
-
-      <div className="svls-continue-copy">
-        <span>{latest ? "CONTINUE WHERE YOU LEFT OFF" : "YOUR NEXT STEP"}</span>
-
-        <h2>
-          {latest
-            ? (latest.title || latest.fileName)
-            : "Start with your first study notes"}
-        </h2>
-
-        {latest ? (
-          <>
-            <p>
-              {latest.concepts?.length || latest.stats?.concepts || 0} key concepts
-              {" · "}Last opened{" "}
-              {formatDate(latest.lastAccessedAt || latest.uploadedAt, {
-                month: "short",
-                day: "numeric"
-              })}
-            </p>
-
-            {latestBestScore !== null && (
-              <div
-                className="svls-continue-progress"
-                aria-label={`Best quiz score ${latestBestScore} percent`}
-              >
-                <span>
-                  <b>{latestBestScore}%</b> best quiz score
-                </span>
-                <i>
-                  <b style={{
-                    width: `${Math.max(0, Math.min(100, latestBestScore))}%`
-                  }} />
-                </i>
-              </div>
-            )}
-          </>
-        ) : (
-          <p>
-            Upload lecture notes to create smart summaries, visual
-            explanations, and quizzes.
-          </p>
-        )}
-      </div>
-
-      <button
-        className="svls-continue-button"
-        type="button"
-        onClick={latest ? continueLearning : () => navigate("/upload")}
-      >
-        <span className="dashboard-button-shine" aria-hidden="true" />
-        {latest ? "Continue learning" : "Upload notes"}
-        <ArrowRight size={16} />
-      </button>
-    </section>
+   
   </motion.div>
 )}
 
@@ -580,7 +660,10 @@ export default function Dashboard({ view = "dashboard" }) {
           {fileFilter !== "all" && <button type="button" className="filter-chip" onClick={() => setFileFilter("all")} aria-label={`Clear ${fileFilter.toUpperCase()} filter`}>{fileFilter.toUpperCase()} <X size={12} aria-hidden="true" /></button>}
         </div>}
       </div>}
-      {remoteLoading && displayDocuments.length === 0 ? <div className="dashboard-empty compact" role="status"><b>Loading your documents…</b></div> : remoteError && displayDocuments.length === 0 ? <div className="dashboard-empty compact"><b>Your library could not be loaded</b><p>Check your connection and try again.</p><button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={14}/></button></div> : displayDocuments.length === 0 ? <div className="dashboard-empty"><span><FileText size={22} /></span><b>Your library is ready for a first document</b><p>Upload lecture notes to save them here and return to their workspace later.</p><Link className="btn small" to="/upload"><UploadCloud size={14} />Upload New Document</Link></div>
+      {remoteLoading && displayDocuments.length === 0 ? <div className="dashboard-empty compact" role="status"><b>Loading your documents…</b></div> : remoteError && displayDocuments.length === 0 ? <div className="dashboard-empty compact"><b>Your library could not be loaded</b>
+      {/*<p>Check your connection and try again.</p><button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={14}/></button>*/}
+      
+      </div> : displayDocuments.length === 0 ? <div className="dashboard-empty"><span><FileText size={22} /></span><b>Your library is ready for a first document</b><p>Upload lecture notes to save them here and return to their workspace later.</p><Link className="btn small" to="/upload"><UploadCloud size={14} />Upload New Document</Link></div>
         : filteredDocuments.length === 0 ? <div className="dashboard-empty compact"><b>No documents match these filters</b><p>Try another title or file type.</p></div>
           : <div className={`document-grid${isLearningView && filteredDocuments.length === 1 ? " is-featured" : ""}`}>{(isLearningView ? filteredDocuments : filteredDocuments.slice(0, 3)).map((item, index) => {
             const extension = fileType(item.fileName);

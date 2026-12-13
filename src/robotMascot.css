@@ -86,7 +86,7 @@
 .svls-robot-art {
   position: absolute;
   top: 52%;
-  left: 50%;
+  left: 45%; /* nudged left to leave room for the speech bubble beside the wider headphones */
   width: min(87%, 360px);
   height: min(100%, 330px);
   transform: translate(-50%, -50%);
@@ -102,20 +102,76 @@
   font-weight: 650;
   text-align: center;
 }
-/* The bubble keeps its original position; the voice controls sit just above it (bottom-right corner on small screens). */
-.svls-robot-speechstack {
+.svls-robot-speech {
   position: absolute;
   z-index: 5;
   top: 8%;
   right: 0;
   width: max-content;
-  max-width: min(210px, 56%);
+  max-width: min(176px, 50%); /* the longer greeting wraps onto 2–3 lines instead of reaching across the robot's head */
+  min-height: 35px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
+  align-items: center;
+  padding: 9px 14px;
+  border: 1px solid rgba(135, 108, 194, .19);
+  border-radius: 15px 15px 5px 15px;
+  color: #382951;
+  background: linear-gradient(145deg, rgba(255,255,255,.93), rgba(241,237,251,.82));
+  box-shadow: 0 12px 26px rgba(71, 50, 119, .14), inset 0 1px rgba(255,255,255,.95), 0 0 16px rgba(91, 209, 231, .12);
+  backdrop-filter: blur(12px);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.35;
   pointer-events: none;
+  transition: opacity .34s ease, translate .42s cubic-bezier(.22, 1, .36, 1), scale .42s cubic-bezier(.22, 1, .36, 1), visibility 0s;
 }
+/* Hidden during the opening 360° turn; appears with the greeting. */
+.svls-robot-speech[data-visible="false"] { opacity: 0; visibility: hidden; translate: 0 8px; scale: .96; transition-delay: 0s, 0s, 0s, .34s; }
+.svls-robot-speech::after { position: absolute; right: 18px; bottom: -6px; width: 10px; height: 10px; content: ""; border-right: 1px solid rgba(135,108,194,.19); border-bottom: 1px solid rgba(135,108,194,.19); background: #f5f2fb; transform: rotate(45deg); }
+.svls-robot-spark { position: absolute; z-index: 4; color: #53b8d2; filter: drop-shadow(0 0 7px rgba(68,192,220,.55)); pointer-events: none; animation: svls-robot-sparkle 3.8s ease-in-out infinite; }
+.robot-spark-one { top: 33%; left: 7%; font-size: 17px; }
+.robot-spark-two { right: 12%; bottom: 19%; color: #9566c9; font-size: 21px; animation-delay: -1.7s; }
+.svls-robot-stage:hover .svls-robot-aura { opacity: 1; }
+.svls-robot-stage.is-hovered .svls-robot-speech { transform: translateY(-2px); }
+@keyframes svls-robot-aura { 0%,100% { opacity: .68; scale: .94 .92; } 50% { opacity: 1; scale: 1.08 1.1; } }
+@keyframes svls-robot-orbit { to { rotate: 342deg; } }
+@keyframes svls-robot-orbit-reverse { to { rotate: -338deg; } }
+@keyframes svls-robot-sparkle { 0%,100% { opacity: .56; scale: .82; rotate: -8deg; } 50% { opacity: 1; scale: 1.14; rotate: 8deg; } }
+
+html[data-theme="dark"] .svls-robot-aura { background: radial-gradient(ellipse,rgba(67,205,235,.26),rgba(127,73,210,.24) 43%,transparent 72%); }
+html[data-theme="dark"] .svls-robot-shadow { background: radial-gradient(ellipse,rgba(4,5,17,.64),rgba(91,48,155,.24) 50%,transparent 75%); }
+html[data-theme="dark"] .svls-robot-orbit { border-color: rgba(123,225,241,.34); }
+html[data-theme="dark"] .svls-robot-speech { color:#ece5fb; border-color:rgba(195,164,255,.25); background:linear-gradient(145deg,rgba(41,31,60,.94),rgba(27,24,46,.86)); box-shadow:0 12px 26px rgba(3,2,13,.34),inset 0 1px rgba(255,255,255,.1),0 0 18px rgba(76,205,233,.13); }
+html[data-theme="dark"] .svls-robot-speech::after { border-color:rgba(195,164,255,.25); background:#241d37; }
+html[data-theme="dark"] .svls-robot-spark { color:#77e5f3; }
+html[data-theme="dark"] .svls-robot-unavailable { color: #e5daf8; }
+
+@media (max-width: 1080px) and (min-width: 761px) {
+  .svls-robot-stage { min-height: 220px; }
+  .svls-robot-art { width: min(88%, 315px); height: min(100%, 295px); }
+  .svls-robot-speech { right: -1%; max-width: 54%; }
+}
+@media (max-width: 760px) {
+  .svls-robot-stage { width: min(100%, 390px); min-height: 210px; margin: 0 auto; }
+  .svls-robot-art { width: min(92%, 280px); height: min(100%, 266px); }
+  .svls-robot-speech { top: 2%; right: 3%; max-width: 58%; }
+  .robot-spark-one { top: 27%; left: 6%; }
+}
+@media (max-width: 430px) {
+  .svls-robot-stage { min-height: 190px; }
+  .svls-robot-art { width: min(92%, 254px); height: min(100%, 244px); }
+  .svls-robot-speech { top: 0; right: 2%; max-width: 60%; padding: 8px 11px; font-size: 10px; }
+  .svls-robot-shadow { bottom: 5%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .svls-robot-aura,.svls-robot-shadow,.svls-robot-orbit,.svls-robot-spark { animation: none !important; transition: none !important; }
+  .svls-robot-stage.is-entrance_rotation .robot-orbit-one,
+  .svls-robot-stage.is-entrance_rotation .robot-orbit-two { scale: none; }
+  .svls-robot-stage.is-hovered .svls-robot-speech { transform: none; }
+  .svls-robot-aura { opacity: .8; }
+}
+
+/* Voice controls: small glass pills that sit above the speech bubble (bottom-right on phones). */
 .svls-robot-voice { position: absolute; z-index: 6; top: max(-12px, calc(8% - 33px)); right: 0; display: inline-flex; align-items: center; gap: 5px; pointer-events: auto; }
 .svls-voice-btn {
   position: relative;
@@ -161,75 +217,17 @@
 .svls-voice-eq i:nth-child(3) { animation-delay: -.5s; }
 @keyframes svls-voice-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 @keyframes svls-voice-nudge { 0%, 100% { box-shadow: 0 6px 16px rgba(71,50,119,.12), 0 0 0 0 rgba(83,216,237,0); } 50% { box-shadow: 0 6px 16px rgba(71,50,119,.12), 0 0 0 5px rgba(83,216,237,.16); } }
-.svls-robot-speech {
-  position: relative;
-  max-width: 100%;
-  min-height: 35px;
-  display: flex;
-  align-items: center;
-  padding: 9px 14px;
-  border: 1px solid rgba(135, 108, 194, .19);
-  border-radius: 15px 15px 5px 15px;
-  color: #382951;
-  background: linear-gradient(145deg, rgba(255,255,255,.93), rgba(241,237,251,.82));
-  box-shadow: 0 12px 26px rgba(71, 50, 119, .14), inset 0 1px rgba(255,255,255,.95), 0 0 16px rgba(91, 209, 231, .12);
-  backdrop-filter: blur(12px);
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1.35;
-  pointer-events: none;
-}
-.svls-robot-speech::after { position: absolute; right: 18px; bottom: -6px; width: 10px; height: 10px; content: ""; border-right: 1px solid rgba(135,108,194,.19); border-bottom: 1px solid rgba(135,108,194,.19); background: #f5f2fb; transform: rotate(45deg); }
-.svls-robot-spark { position: absolute; z-index: 4; color: #53b8d2; filter: drop-shadow(0 0 7px rgba(68,192,220,.55)); pointer-events: none; animation: svls-robot-sparkle 3.8s ease-in-out infinite; }
-.robot-spark-one { top: 33%; left: 7%; font-size: 17px; }
-.robot-spark-two { right: 12%; bottom: 19%; color: #9566c9; font-size: 21px; animation-delay: -1.7s; }
-.svls-robot-stage:hover .svls-robot-aura { opacity: 1; }
-.svls-robot-stage.is-hovered .svls-robot-speech { transform: translateY(-2px); }
-@keyframes svls-robot-aura { 0%,100% { opacity: .68; scale: .94 .92; } 50% { opacity: 1; scale: 1.08 1.1; } }
-@keyframes svls-robot-orbit { to { rotate: 342deg; } }
-@keyframes svls-robot-orbit-reverse { to { rotate: -338deg; } }
-@keyframes svls-robot-sparkle { 0%,100% { opacity: .56; scale: .82; rotate: -8deg; } 50% { opacity: 1; scale: 1.14; rotate: 8deg; } }
-
-html[data-theme="dark"] .svls-robot-aura { background: radial-gradient(ellipse,rgba(67,205,235,.26),rgba(127,73,210,.24) 43%,transparent 72%); }
-html[data-theme="dark"] .svls-robot-shadow { background: radial-gradient(ellipse,rgba(4,5,17,.64),rgba(91,48,155,.24) 50%,transparent 75%); }
-html[data-theme="dark"] .svls-robot-orbit { border-color: rgba(123,225,241,.34); }
-html[data-theme="dark"] .svls-robot-speech { color:#ece5fb; border-color:rgba(195,164,255,.25); background:linear-gradient(145deg,rgba(41,31,60,.94),rgba(27,24,46,.86)); box-shadow:0 12px 26px rgba(3,2,13,.34),inset 0 1px rgba(255,255,255,.1),0 0 18px rgba(76,205,233,.13); }
-html[data-theme="dark"] .svls-robot-speech::after { border-color:rgba(195,164,255,.25); background:#241d37; }
-html[data-theme="dark"] .svls-robot-spark { color:#77e5f3; }
 html[data-theme="dark"] .svls-voice-btn { color: #e3d9fa; border-color: rgba(195,164,255,.25); background: linear-gradient(145deg, rgba(41,31,60,.94), rgba(27,24,46,.86)); box-shadow: 0 8px 18px rgba(3,2,13,.34), inset 0 1px rgba(255,255,255,.1); }
 html[data-theme="dark"] .svls-robot-voice.is-muted .svls-voice-main { color: #9a8cc0; }
 html[data-theme="dark"] .svls-robot-voice.is-speaking .svls-voice-main { color: #77e5f3; border-color: rgba(119,229,243,.55); box-shadow: 0 0 0 3px rgba(76,205,233,.16), 0 8px 18px rgba(3,2,13,.34); }
 html[data-theme="dark"] .svls-voice-enable { color: #8cecf7; border-color: rgba(119,229,243,.5); background: linear-gradient(145deg, rgba(41,31,60,.96), rgba(27,24,46,.9)); }
-html[data-theme="dark"] .svls-robot-unavailable { color: #e5daf8; }
-
-@media (max-width: 1080px) and (min-width: 761px) {
-  .svls-robot-stage { min-height: 220px; }
-  .svls-robot-art { width: min(88%, 315px); height: min(100%, 295px); }
-  .svls-robot-speechstack { right: -1%; max-width: 54%; }
-  .svls-robot-voice { right: -1%; }
-}
+@media (max-width: 1080px) and (min-width: 761px) { .svls-robot-voice { right: -1%; } }
 @media (max-width: 760px) {
-  .svls-robot-stage { width: min(100%, 390px); min-height: 210px; margin: 0 auto; }
-  .svls-robot-art { width: min(92%, 280px); height: min(100%, 266px); }
-  .svls-robot-speechstack { top: 2%; right: 3%; max-width: 58%; }
-  .svls-robot-voice { top: auto; bottom: 3%; right: 3%; }
+  .svls-robot-voice { top: 2%; left: 3%; right: auto; } /* top-left on phones: clear of the speech bubble and the robot's feet */
   .svls-voice-btn, .svls-voice-enable { height: 30px; }
   .svls-voice-btn { width: 30px; }
-  .robot-spark-one { top: 27%; left: 6%; }
-}
-@media (max-width: 430px) {
-  .svls-robot-stage { min-height: 190px; }
-  .svls-robot-art { width: min(92%, 254px); height: min(100%, 244px); }
-  .svls-robot-speechstack { top: 0; right: 2%; max-width: 60%; }
-  .svls-robot-speech { padding: 8px 11px; font-size: 10px; }
-  .svls-robot-shadow { bottom: 5%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .svls-robot-aura,.svls-robot-shadow,.svls-robot-orbit,.svls-robot-spark { animation: none !important; transition: none !important; }
-  .svls-robot-stage.is-entrance_rotation .robot-orbit-one,
-  .svls-robot-stage.is-entrance_rotation .robot-orbit-two { scale: none; }
-  .svls-robot-stage.is-hovered .svls-robot-speech { transform: none; }
-  .svls-robot-aura { opacity: .8; }
   .svls-voice-eq i, .svls-voice-enable { animation: none; }
-  .svls-voice-btn { transition: none; }
+  .svls-voice-btn, .svls-robot-speech { transition: none; }
 }

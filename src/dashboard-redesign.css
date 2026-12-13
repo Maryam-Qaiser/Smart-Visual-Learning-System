@@ -169,7 +169,7 @@
   .svls-welcome { min-height:218px;padding:22px 17px; }
   .svls-welcome-copy { max-width:100%; }
   .svls-welcome-copy>p { max-width:255px; }
-  .svls-hero-art { right:-145px;opacity:.22; }
+  .svls-hero-art { right:-145px;opacity: 0.9;; }
   .svls-date { font-size:11px; }
   .svls-stat-grid { gap:9px; }
   .svls-dashboard .dashboard-stat { min-height:105px;padding:12px;grid-template-columns:1fr;grid-template-rows:auto auto auto auto;gap:4px; }
@@ -687,4 +687,144 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .sidebar-streak-icon svg { animation:none; }
+}
+
+/* Learning Progress Circle — Typography & Alignment Fix */
+
+.svls-dashboard .svls-progress-ring.is-empty {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.svls-dashboard .svls-progress-ring.is-empty > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 118px;
+  height: 118px;
+  padding: 10px;
+  text-align: center;
+  border-radius: 50%;
+  box-sizing: border-box;
+  gap: 5px;
+}
+
+.svls-dashboard .svls-progress-ring.is-empty strong {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(11px, 1.1vw, 13px);
+  line-height: 1.3;
+  font-weight: 750;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.svls-dashboard .svls-progress-ring.is-empty span {
+  display: block;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard .svls-progress-ring.is-empty {
+    width: 138px;
+    height: 138px;
+    flex-basis: 138px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty > div {
+    width: 110px;
+    height: 110px;
+    padding: 8px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty strong {
+    font-size: 12px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty span {
+    font-size: 9px;
+  }
+}
+
+/* Premium wide statistic graphs — final override */
+
+.svls-dashboard svg.dashboard-stat-sparkline {
+  position: absolute !important;
+  display: block !important;
+  left: 16px !important;
+  right: auto !important;
+  bottom: 10px !important;
+  width: calc(100% - 32px) !important;
+  height: 48px !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+  z-index: 1 !important;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-line {
+  stroke-width: 2.4;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-area {
+  opacity: 0.16;
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard svg.dashboard-stat-sparkline {
+    left: 12px !important;
+    width: calc(100% - 24px) !important;
+    height: 36px !important;
+  }
+}
+
+/* Remove secondary descriptions from statistic cards */
+
+.svls-dashboard .dashboard-stat-detail {
+  display: none !important;
+}
+
+/* Give premium graphs more vertical space */
+
+.svls-dashboard svg.dashboard-stat-sparkline {
+  left: 16px !important;
+  bottom: 10px !important;
+  width: calc(100% - 32px) !important;
+  height: 58px !important;
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard svg.dashboard-stat-sparkline {
+    height: 42px !important;
+  }
+}
+
+/* Premium statistic card proportions */
+
+.svls-dashboard .dashboard-stat {
+  min-height: 175px !important;
+  height: 175px;
+  box-sizing: border-box;
+  padding-bottom: 62px !important;
+}
+
+.svls-dashboard svg.dashboard-stat-sparkline {
+  left: 16px !important;
+  bottom: 12px !important;
+  width: calc(100% - 32px) !important;
+  height: 48px !important;
+}
+
+@media (max-width: 760px) {
+  .svls-dashboard .dashboard-stat {
+    min-height: 155px !important;
+    height: 155px;
+  }
 }

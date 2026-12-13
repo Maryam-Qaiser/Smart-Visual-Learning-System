@@ -17,8 +17,9 @@ const ENTRANCE_SETTLE_MS = 180;
 const WELCOMING_DURATION_MS = 1700;
 const SPEAKING_DURATION_MS = 2100;
 const LINE_GAP_MS = 380; // natural pause between the two spoken sentences
+const FIRST_LINE_LEAD_MS = 420; // the bubble fades in with the greeting; the voice starts as the text lands
 const BUBBLE_LEAD_MS = 260; // lets the bubble text finish swapping before the second line's audio starts
-const SPEECH_START_TIMEOUT_MS = 2500; // an engine that has not started by now is treated as unavailable
+const SPEECH_START_TIMEOUT_MS = 5000; // online voices can take a few seconds to start; after this we retry with the system voice
 const SPEECH_MAX_MS = 10000;
 const VOICE_KEY = "svls.robot-voice.v1";
 
@@ -78,6 +79,9 @@ function readMuted() {
   try { return window.localStorage.getItem(VOICE_KEY) === "off"; } catch { return false; }
 }
 
+const warn = (...details) => console.warn("[SVLS robot voice]", ...details);
+if (canSpeak) { try { window.speechSynthesis.getVoices(); } catch { /* start loading the voice list early */ } }
+
 let voiceState = { supported: canSpeak, muted: canSpeak ? readMuted() : false, needsGesture: false, speaking: false };
 const voiceListeners = new Set();
 let speaker = null; // registered by the mascot: (line) => Promise<boolean>, resolves when that line has been spoken or skipped
@@ -119,7 +123,7 @@ function documentNarrationActive() {
   return Boolean(getSpeechSnapshot().activeId);
 }
 
-const PREFERRED_VOICES = [/aria/i, /jenny/i, /samantha/i, /google uk english female/i, /sonia/i, /libby/i, /zira/i, /karen/i, /tessa/i, /moira/i, /serena/i, /google us english/i, /natural/i];
+const PREFERRED_VOICES = [/aria/i, /jenny/i, /samantha/i, /google uk english female/i, /sonia/i, /libby/i, /zira/i, /hazel/i, /susan/i, /karen/i, /tessa/i, /moira/i, /serena/i, /google us english/i, /natural/i];
 const MALE_VOICES = /\b(male|david|mark|george|james|daniel|fred|alex|guy|ryan|thomas|rishi|oliver)\b/i;
 
 function pickVoice() {
@@ -129,7 +133,8 @@ function pickVoice() {
   const rank = (voice) => {
     const index = PREFERRED_VOICES.findIndex((pattern) => pattern.test(voice.name));
     const base = index === -1 ? PREFERRED_VOICES.length : index;
-    return base + (MALE_VOICES.test(voice.name) ? 50 : 0) + (/^en[-_]US/i.test(voice.lang) ? 0 : 0.5);
+    // Voices that need the network (Edge "Online", Google) can be slow or fail, so installed voices win.
+    return base + (MALE_VOICES.test(voice.name) ? 50 : 0) + (voice.localService === false ? 20 : 0) + (/^en[-_]US/i.test(voice.lang) ? 0 : 0.5);
   };
   return [...english].sort((a, b) => rank(a) - rank(b))[0];
 }
@@ -147,51 +152,80 @@ export function speakRobotLine(text) {
   return new Promise((resolve) => {
     if (!canSpeak || voiceState.muted || silenced || !text) { resolve(false); return; }
     if (documentNarrationActive()) { resolve(false); return; } // never talk over the document VoicePlayer
-    if (!hasUserActivation()) { setVoice({ needsGesture: true }); resolve(false); return; }
-
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const voice = pickVoice();
-    utterance.voice = voice || null;
-    utterance.lang = voice?.lang || "en-US";
-    utterance.rate = 0.95;
-    utterance.pitch = 1.05;
-    utterance.volume = 1;
-
-    let settled = false;
-    let started = false;
-    let startTimer = 0;
-    let maxTimer = 0;
-    const settle = (spoken) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(startTimer);
-      window.clearTimeout(maxTimer);
-      utterance.onstart = null;
-      utterance.onend = null;
-      utterance.onerror = null;
-      if (activeUtterance === utterance) activeUtterance = null;
-      setVoice({ speaking: false });
-      resolve(spoken);
-    };
-    utterance.onstart = () => {
-      started = true;
-      window.clearTimeout(startTimer);
-      setVoice({ speaking: true, needsGesture: false });
-    };
-    utterance.onend = () => settle(true);
-    utterance.onerror = (event) => {
-      if (event?.error === "not-allowed") setVoice({ needsGesture: true });
-      settle(false);
-    };
-    startTimer = window.setTimeout(() => { if (!started) { stopRobotSpeech(); settle(false); } }, SPEECH_START_TIMEOUT_MS);
-    maxTimer = window.setTimeout(() => { stopRobotSpeech(); settle(false); }, SPEECH_MAX_MS);
-
-    activeUtterance = utterance;
-    try {
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      settle(false);
+    if (!hasUserActivation()) {
+      warn("blocked: the browser needs a click or key press on the page first");
+      setVoice({ needsGesture: true });
+      resolve(false);
+      return;
     }
+    const synth = window.speechSynthesis;
+    if (synth.paused) synth.resume();
+
+    const attempt = (chosenVoice) => {
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      utterance.voice = chosenVoice || null;
+      utterance.lang = chosenVoice?.lang || "en-US";
+      utterance.rate = 0.95;
+      utterance.pitch = 1.05;
+      utterance.volume = 1;
+
+      let settled = false;
+      let started = false;
+      let startTimer = 0;
+      let maxTimer = 0;
+      const settle = (spoken, retryWithSystemVoice = false) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(startTimer);
+        window.clearTimeout(maxTimer);
+        utterance.onstart = null;
+        utterance.onend = null;
+        utterance.onerror = null;
+        if (activeUtterance === utterance) activeUtterance = null;
+        setVoice({ speaking: false });
+        if (retryWithSystemVoice && chosenVoice && !silenced && !voiceState.muted) {
+          warn("retrying with the system default voice");
+          window.setTimeout(() => { if (!silenced && !voiceState.muted) attempt(null); else resolve(false); }, 150);
+          return;
+        }
+        resolve(spoken);
+      };
+      utterance.onstart = () => {
+        started = true;
+        window.clearTimeout(startTimer);
+        setVoice({ speaking: true, needsGesture: false });
+      };
+      utterance.onend = () => settle(true);
+      utterance.onerror = (event) => {
+        const reason = event?.error;
+        if (reason === "canceled" || reason === "interrupted") { settle(false); return; }
+        if (reason === "not-allowed") {
+          warn("blocked: the browser needs a click or key press on the page first");
+          setVoice({ needsGesture: true });
+          settle(false);
+          return;
+        }
+        warn("speech engine error:", reason || "unknown", chosenVoice ? "(voice: " + chosenVoice.name + ")" : "");
+        settle(false, !started);
+      };
+      startTimer = window.setTimeout(() => {
+        if (started) return;
+        warn("the speech engine did not start within", SPEECH_START_TIMEOUT_MS / 1000, "s", chosenVoice ? "(voice: " + chosenVoice.name + ")" : "");
+        stopRobotSpeech();
+        settle(false, true);
+      }, SPEECH_START_TIMEOUT_MS);
+      maxTimer = window.setTimeout(() => { stopRobotSpeech(); settle(false); }, SPEECH_MAX_MS);
+
+      activeUtterance = utterance;
+      try {
+        synth.speak(utterance);
+      } catch (error) {
+        warn("speak() threw:", error);
+        settle(false);
+      }
+    };
+
+    attempt(pickVoice());
   });
 }
 
@@ -225,7 +259,7 @@ async function startGreetingSequence() {
   const alive = () => transitionId === currentTransition;
 
   commitMode("welcoming");
-  const [, spokeFirst] = await Promise.all([wait(WELCOMING_DURATION_MS), say("welcoming")]);
+  const [, spokeFirst] = await Promise.all([wait(WELCOMING_DURATION_MS), wait(FIRST_LINE_LEAD_MS).then(() => (alive() ? say("welcoming") : false))]);
   if (!alive()) return;
   if (spokeFirst) await wait(LINE_GAP_MS);
   if (!alive()) return;

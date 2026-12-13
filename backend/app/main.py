@@ -279,12 +279,28 @@ def get_quiz(attempt_id: int, user: User = Depends(current_user), db: Session = 
 
 @app.post("/api/activity", status_code=201)
 def add_activity(payload: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    doc_id = payload.get("document_id")
-    if doc_id: owned(str(doc_id), user, db)
     kind = str(payload.get("activity_type", ""))
-    if kind not in {"topic_view", "summary_view", "concept_map_view"}: raise HTTPException(422, "Unsupported activity.")
-    db.add(LearningActivity(user_id=user.id, document_id=doc_id, activity_type=kind,
-                            topic_id=payload.get("topic_id"), activity_metadata=payload.get("metadata", {})))
+    allowed_types = {"topic_view", "summary_view", "concept_map_view", "login"}
+    if kind not in allowed_types:
+        raise HTTPException(422, "Unsupported activity.")
+
+    doc_id = payload.get("document_id")
+    if kind == "login" and doc_id:
+        raise HTTPException(422, "Login activity cannot be linked to a document.")
+    if doc_id:
+        owned(str(doc_id), user, db)
+
+    metadata = payload.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise HTTPException(422, "Activity metadata must be an object.")
+
+    db.add(LearningActivity(
+        user_id=user.id,
+        document_id=doc_id,
+        activity_type=kind,
+        topic_id=payload.get("topic_id") if kind != "login" else None,
+        activity_metadata=metadata,
+    ))
     commit_or_500(db, "Could not save this learning activity. Please try again.")
     return {"saved": True}
 
@@ -309,7 +325,7 @@ def dashboard_documents(user: User = Depends(current_user), db: Session = Depend
 
 @app.get("/api/dashboard/activity")
 def dashboard_activity(days: int = 30, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if days not in (7, 30, 90): raise HTTPException(422, "Choose 7, 30, or 90 days.")
+    if days not in (7, 30, 90, 365, 730, 3650): raise HTTPException(422, "Choose 7, 30, 90, 365, 730, or 3650 days.")
     since = datetime.now(timezone.utc) - timedelta(days=days)
     rows = db.query(LearningActivity).filter(LearningActivity.user_id == user.id,
         LearningActivity.created_at >= since).order_by(LearningActivity.created_at.asc()).all()

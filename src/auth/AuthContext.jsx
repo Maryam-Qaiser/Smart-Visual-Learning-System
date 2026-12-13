@@ -3,10 +3,53 @@ import {
   readSession, refreshIdToken, sendPasswordReset, signInFirebase, signOutFirebase, updateFirebaseDisplayName, writeSession,
   signUpFirebase, firebaseConfigured, SESSION_STORAGE_KEY,
 } from "./firebaseRest.js";
-import { ApiError, apiRequest } from "../lib/api.js";
+import { apiConfigured, ApiError, apiRequest } from "../lib/api.js";
+import { getActivityEvents, recordActivity, setDashboardScope } from "../lib/dashboardStore.js";
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
+
+function localDateKey(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+async function recordLoginActivity(authSession) {
+  const uid = authSession?.localId;
+  if (!uid) return;
+
+  // The dashboard store is scoped per Firebase account, so one account's logins
+  // never affect another account's streak on the same browser.
+  setDashboardScope(uid);
+  const today = localDateKey();
+  if (!today) return;
+
+  const alreadyRecordedLocally = getActivityEvents().some((event) =>
+    event?.type === "login" && localDateKey(event.at) === today
+  );
+  if (!alreadyRecordedLocally) {
+    recordActivity("login", { source: "auth" });
+  }
+
+  // Keep a per-account/per-day sync marker. If the API is temporarily offline,
+  // no marker is written, so a later app visit can retry the server save.
+  if (!apiConfigured) return;
+  const syncKey = `svls.login-activity.synced.${encodeURIComponent(uid)}.${today}`;
+  try {
+    if (window.localStorage.getItem(syncKey) === "1") return;
+  } catch { /* local-only streak remains available when storage is restricted */ }
+
+  try {
+    await apiRequest("/api/activity", {
+      method: "POST",
+      body: JSON.stringify({ activity_type: "login", metadata: { local_date: today, source: "auth" } }),
+    });
+    try { window.localStorage.setItem(syncKey, "1"); } catch { /* sync marker is an optimization */ }
+  } catch {
+    // Authentication must remain successful even when the optional activity API is offline.
+  }
+}
 
 const firebaseUser = (session) => session ? {
   uid: session.localId,
@@ -106,6 +149,7 @@ export function AuthProvider({ children }) {
       const refreshedSession = readSession();
       setCurrentSession(refreshedSession);
       setUser(firebaseUser(refreshedSession));
+      void recordLoginActivity(refreshedSession);
       void loadProfile(refreshedSession);
     } catch (error) {
       if (error.code === "SESSION_EXPIRED" || error.code === "SESSION_INVALID") {
@@ -145,6 +189,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const authenticatedSession = await signInFirebase(email, password);
     setCurrentSession(authenticatedSession);
+    void recordLoginActivity(authenticatedSession);
     setSessionError("");
     setUser(firebaseUser(authenticatedSession));
     setProfileStatus("loading");

@@ -205,7 +205,7 @@
   .svls-dashboard { padding-inline: 12px; }
   .svls-welcome { min-height: 200px; padding: 20px 16px; }
   .svls-welcome-copy { max-width: 100%; }
-  .svls-hero-art { right: -145px; opacity: .16; }
+  .svls-hero-art { right: -145px; opacity: .9; }
   .svls-stat-grid { gap: 8px; }
   .svls-dashboard .dashboard-stat { min-height: 99px; padding: 10px; }
   .svls-dashboard .dashboard-stat-detail { font-size: 8px; }
@@ -389,7 +389,9 @@
 .dashboard-feedback-retry:disabled { cursor: wait; opacity: .68; }
 .dashboard-feedback-details { flex: 0 0 auto; font-size: 11px; }
 .dashboard-feedback-details summary { min-height: 36px; display: flex; align-items: center; padding: 0 5px; color: #dfc79f; cursor: pointer; }
-.dashboard-feedback-details p { max-width: min(460px, 72vw); margin: 7px 0 0; padding: 9px 11px; border: 1px solid rgba(247, 209, 152, .15); border-radius: 9px; background: rgba(10, 8, 13, .7); color: #ebdfcb; font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.dashboard-feedback-details p { max-width: min(460px, 72vw); margin: 7px 0 0; padding: 9px 11px; border: 1px solid rgba(247, 209, 152, .15); border-radius: 9px; 
+
+background: rgba(10, 8, 13, .7); color: #ebdfcb; font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
 
 .dashboard-value-skeleton,
 .dashboard-inline-skeleton,
@@ -783,4 +785,296 @@ text-overflow: clip;
     min-width: 40px;
     flex: none;
   }
+}
+
+/* =====================================
+   SVLS Premium Statistic Sparkline Graphs
+===================================== */
+
+.svls-dashboard .dashboard-stat-sparkline {
+  position: absolute;
+  right: 15px;
+  bottom: 12px;
+  display: block;
+  width: 88px;
+  height: 34px;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 1;
+  color: #9b5cf6;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-area {
+  fill: currentColor;
+  opacity: 0.14;
+  stroke: none;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 4px currentColor);
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-dot {
+  fill: currentColor;
+  stroke: #fff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+/* Individual graph colors */
+
+.svls-dashboard .dashboard-stat-sparkline.tone-0 {
+  color: #984cf5;
+}
+
+.svls-dashboard .dashboard-stat-sparkline.tone-1 {
+  color: #27b8e8;
+}
+
+.svls-dashboard .dashboard-stat-sparkline.tone-2 {
+  color: #e45bc2;
+}
+
+.svls-dashboard .dashboard-stat-sparkline.tone-3 {
+  color: #35bd9b;
+}
+
+/* Empty graph */
+
+.svls-dashboard .dashboard-stat-sparkline.is-empty {
+  height: 2px;
+  bottom: 15px;
+  border-bottom: 1px dashed currentColor;
+  opacity: 0.25;
+}
+
+@media (max-width: 760px) {
+  .svls-dashboard .dashboard-stat-sparkline {
+    width: 70px;
+    height: 28px;
+    right: 10px;
+    bottom: 10px;
+  }
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard .dashboard-stat-sparkline {
+    width: 58px;
+    height: 25px;
+  }
+}
+
+/* Keep statistic text clear of the graphs */
+
+.svls-dashboard .dashboard-stat {
+  position: relative;
+  overflow: hidden;
+}
+
+.svls-dashboard .dashboard-stat-detail,
+.svls-dashboard .dashboard-stat-action {
+  position: relative;
+  z-index: 2;
+  max-width: calc(100% - 90px);
+}
+
+.svls-dashboard .dashboard-stat-sparkline {
+  z-index: 1;
+  right: 14px;
+  bottom: 12px;
+  width: 88px;
+  height: 34px;
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard .dashboard-stat-detail,
+  .svls-dashboard .dashboard-stat-action {
+    max-width: 100%;
+  }
+
+  .svls-dashboard .dashboard-stat-sparkline {
+    width: 62px;
+    height: 25px;
+  }
+}
+
+/* Wider premium statistic graphs */
+
+
+/* =========================================
+   Dashboard Statistic Cards — Sparkline
+========================================= */
+
+.svls-dashboard .dashboard-stat-sparkline {
+  left: 16px;
+  right: 16px;
+  bottom: 10px;
+  width: calc(100% - 32px);
+  height: 44px;
+  max-width: none;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-line {
+  stroke-width: 2;
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-dot {
+  r: 2.8;
+}
+
+@media (max-width: 430px) {
+  .svls-dashboard .dashboard-stat-sparkline {
+    left: 12px;
+    right: 12px;
+    width: calc(100% - 24px);
+    height: 34px;
+  }
+}
+
+
+/* =========================================
+   Learning Progress — Premium Circular Ring
+========================================= */
+
+.svls-dashboard .svls-progress-ring {
+  width: 148px;
+  height: 148px;
+  flex: 0 0 148px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+
+  background: conic-gradient(
+    from -90deg,
+    #b58bf5 0 var(--progress),
+    rgba(181, 139, 245, 0.13) var(--progress) 100%
+  );
+
+  box-shadow:
+    0 0 18px rgba(181, 139, 245, 0.15),
+    inset 0 0 8px rgba(181, 139, 245, 0.08);
+
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.svls-dashboard .svls-progress-ring > div {
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+
+  gap: 5px;
+  padding: 8px;
+  box-sizing: border-box;
+  text-align: center;
+
+  background: #1c1728;
+}
+
+.svls-dashboard .svls-progress-ring strong {
+  font-size: 27px;
+  line-height: 1.1;
+  font-weight: 800;
+  text-align: center;
+  max-width: 100%;
+}
+
+.svls-dashboard .svls-progress-ring span {
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+  max-width: 100%;
+}
+
+
+/* Empty / Unavailable State — Text Overflow Fix */
+
+.svls-dashboard .svls-progress-ring.is-empty {
+  background: conic-gradient(
+    from -90deg,
+    rgba(181, 139, 245, 0.75) 0 100%
+  ) !important;
+
+  box-shadow:
+    0 0 18px rgba(181, 139, 245, 0.16),
+    inset 0 0 8px rgba(181, 139, 245, 0.08);
+}
+
+.svls-dashboard .svls-progress-ring.is-empty > div {
+  width: 122px;
+  height: 122px;
+  padding: 10px;
+  gap: 5px;
+}
+
+.svls-dashboard .svls-progress-ring.is-empty strong {
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.svls-dashboard .svls-progress-ring.is-empty span {
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+
+/* Mobile Responsive */
+
+@media (max-width: 430px) {
+  .svls-dashboard .svls-progress-ring {
+    width: 132px;
+    height: 132px;
+    flex: 0 0 132px;
+  }
+
+  .svls-dashboard .svls-progress-ring > div {
+    width: 108px;
+    height: 108px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty > div {
+    width: 108px;
+    height: 108px;
+    padding: 8px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty strong {
+    font-size: 11px;
+  }
+
+  .svls-dashboard .svls-progress-ring.is-empty span {
+    font-size: 9px;
+  }
+}
+/* Premium Sparkline Endpoint */
+
+
+
+/* Small color-matched graph endpoint */
+.svls-dashboard .dashboard-stat-sparkline .sparkline-dot {
+  r: 2px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0.6px;
+  filter: drop-shadow(0 0 2px currentColor);
+}
+
+.svls-dashboard .dashboard-stat-sparkline .sparkline-dot:hover {
+  filter: none;
 }

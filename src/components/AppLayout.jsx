@@ -49,9 +49,9 @@ function calculateLearningStreak(remoteEvents = [], remoteAttempts = []) {
 }
 
 function streakMessage({ streak, activeToday, activeThisWeek }) {
-  if (!streak && !activeThisWeek) return "Open a concept or finish a quiz today to start your streak.";
-  if (!streak) return "Pick back up today and start a new streak.";
-  if (!activeToday) return `Learn something today to keep your ${streak}-day streak going.`;
+  if (!streak && !activeThisWeek) return "Log in today to start your learning streak.";
+  if (!streak) return "Log in today and start building your streak again.";
+  if (!activeToday) return `Log in today to keep your ${streak}-day streak going.`;
   return streak >= 7 ? "A full week of learning. Excellent consistency." : streak > 1 ? "You're building a great habit." : "Great start. Come back tomorrow to build on it.";
 }
 
@@ -68,7 +68,7 @@ function SidebarStreak({ ownerUid }) {
     if (!ownerUid || !apiConfigured) return undefined;
     let active = true;
     Promise.all([
-      apiRequest("/api/dashboard/activity?days=90"),
+      apiRequest("/api/dashboard/activity?days=3650"),
       apiRequest("/api/dashboard/performance"),
     ]).then(([events, attempts]) => {
       if (!active) return;

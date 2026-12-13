@@ -13,6 +13,7 @@ import "./refinement.css";
 import "./workspace-polish.css";
 import "./dashboard-polish.css";
 import "./theme.css";
+import "./settings.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

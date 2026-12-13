@@ -1382,10 +1382,11 @@ html[data-theme="light"] .svls-book-cube i { background: linear-gradient(145deg,
   .svls-book-stage { min-height: 205px; margin-inline: auto; }
   .svls-book-rig { width: min(300px, 72vw); height: 138px; }
   /* Lighter scene on phones: fewer particles, no outer ring, no third cube */
-  .svls-book-particle.is-extra,
-  .svls-book-cube-3,
-  .svls-book-ring-3 { display: none; }
-  .svls-book-beam { filter: blur(12px); }
+  /* Keep the lightweight scene reduction exclusive to the dashboard mascot/book. */
+  .svls-dashboard .svls-book-particle.is-extra,
+  .svls-dashboard .svls-book-cube-3,
+  .svls-dashboard .svls-book-ring-3 { display: none; }
+  .svls-dashboard .svls-book-beam { filter: blur(12px); }
 }
 @media (max-width: 430px) {
   .svls-dashboard .svls-welcome { padding: 19px 16px 9px; }
@@ -2028,4 +2029,417 @@ html[data-theme="light"] .app-application .sidebar-streak p { color: #756a7e; }
 @media (prefers-reduced-motion: reduce) {
   .svls-dashboard .dashboard-stat-action { transition: none; }
   .svls-dashboard .dashboard-stat-action:hover { transform: none; }
+}
+
+
+/* My Learning holographic book: mobile-only visibility and composition fix.
+   Keep the richer rings/particles here; the dashboard keeps its lighter mobile scene. */
+@media (max-width: 760px) {
+  .learning-page .my-learning-book-art {
+    height: 230px;
+    overflow: visible;
+    isolation: isolate;
+  }
+
+  .learning-page .my-learning-book-art .svls-book-stage {
+    width: 100%;
+    height: 230px;
+    min-height: 230px;
+    margin-inline: auto;
+    overflow: visible;
+  }
+
+  .learning-page .my-learning-book-art .svls-book-rig {
+    width: min(310px, 82%);
+    height: 148px;
+  }
+
+  /* Restore the outer orbit, extra motes and third cube hidden by dashboard rules. */
+  .learning-page .my-learning-book-art .svls-book-ring-3,
+  .learning-page .my-learning-book-art .svls-book-particle.is-extra,
+  .learning-page .my-learning-book-art .svls-book-cube-3 {
+    display: block;
+  }
+
+  .learning-page .my-learning-book-art .svls-book-ring::before {
+    border-color: rgba(var(--ring-a), .34);
+    box-shadow: 0 0 17px rgba(var(--ring-a), .18), inset 0 0 12px rgba(var(--ring-b), .12);
+  }
+
+  .learning-page .my-learning-book-art .svls-book-beam {
+    opacity: .92;
+    filter: blur(9px);
+  }
+
+  .learning-page .my-learning-book-art .svls-book-beam-core {
+    filter: blur(6px);
+  }
+}
+
+@media (max-width: 430px) {
+  .learning-page .my-learning-book-art { height: 224px; }
+  .learning-page .my-learning-book-art .svls-book-stage {
+    height: 224px;
+    min-height: 224px;
+  }
+  .learning-page .my-learning-book-art .svls-book-rig {
+    width: min(290px, 84%);
+    height: 140px;
+  }
+}
+
+/* My Learning - Blue Library Empty State */
+
+html[data-theme="light"] .learning-page .recent-section .dashboard-empty.compact {
+  background: linear-gradient(
+    135deg,
+    #edf6ff,
+    #dfedff,
+    #f4f9ff
+  ) !important;
+
+  border: 1px solid rgba(83, 147, 220, 0.25);
+  border-radius: 16px;
+  box-shadow:
+    0 6px 20px rgba(65, 130, 200, 0.09),
+    inset 0 1px rgba(255, 255, 255, 0.8);
+}
+
+html[data-theme="light"] .learning-page .recent-section .dashboard-empty.compact b {
+  color: #294b70;
+}
+
+html[data-theme="light"] .learning-page .recent-section .dashboard-empty.compact p {
+  color: #5d7898;
+}
+
+/* Dark theme */
+html[data-theme="dark"] .learning-page .recent-section .dashboard-empty.compact {
+  background: linear-gradient(
+    135deg,
+    #192b43,
+    #1d3552,
+    #17283e
+  ) !important;
+
+  border: 1px solid rgba(100, 170, 235, 0.22);
+  border-radius: 16px;
+}
+/* My Learning - Blue Empty States */
+
+/* Light Theme */
+html[data-theme="light"] .learning-page .dashboard-chart-empty,
+html[data-theme="light"] .learning-page .dashboard-empty.performance-empty {
+  background: linear-gradient(
+    135deg,
+    #edf6ff,
+    #dfedff,
+    #f4f9ff
+  ) !important;
+
+  border: 1px solid rgba(83, 147, 220, 0.25);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(65, 130, 200, 0.09);
+}
+
+html[data-theme="light"] .learning-page .dashboard-chart-empty b,
+html[data-theme="light"] .learning-page .dashboard-empty.performance-empty b {
+  color: #294b70;
+}
+
+html[data-theme="light"] .learning-page .dashboard-chart-empty span,
+html[data-theme="light"] .learning-page .dashboard-empty.performance-empty p {
+  color: #5d7898;
+}
+
+/* Dark Theme */
+html[data-theme="dark"] .learning-page .dashboard-chart-empty,
+html[data-theme="dark"] .learning-page .dashboard-empty.performance-empty {
+  background: linear-gradient(
+    135deg,
+    #192b43,
+    #1d3552,
+    #17283e
+  ) !important;
+
+  border: 1px solid rgba(100, 170, 235, 0.22);
+  border-radius: 16px;
+}
+/* My Learning - Revision Empty State Blue Theme */
+
+html[data-theme="light"] .learning-page .dashboard-bottom .dashboard-empty.compact {
+  background: linear-gradient(
+    135deg,
+    #edf6ff,
+    #dfedff,
+    #f4f9ff
+  ) !important;
+
+  border: 1px solid rgba(83, 147, 220, 0.25);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(65, 130, 200, 0.09);
+}
+
+html[data-theme="light"] .learning-page .dashboard-bottom .dashboard-empty.compact b {
+  color: #294b70;
+}
+
+html[data-theme="light"] .learning-page .dashboard-bottom .dashboard-empty.compact p {
+  color: #5d7898;
+}
+
+html[data-theme="dark"] .learning-page .dashboard-bottom .dashboard-empty.compact {
+  background: linear-gradient(
+    135deg,
+    #192b43,
+    #1d3552,
+    #17283e
+  ) !important;
+
+  border: 1px solid rgba(100, 170, 235, 0.22);
+  border-radius: 16px;
+}
+/* =========================================
+   MY LEARNING - BLUE DOCUMENT CARD DETAILS
+========================================= */
+
+/* 1. Progress status bars */
+html[data-theme="light"] .learning-page .document-card .document-progress-state {
+  background: linear-gradient(135deg, #eaf4ff, #dcecff) !important;
+  border: 1px solid rgba(68, 132, 196, 0.25);
+  border-radius: 12px;
+  color: #315779;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.8);
+}
+
+/* Completed status */
+html[data-theme="light"] .learning-page .document-card .document-progress-state.completed {
+  background: linear-gradient(135deg, #e5f6fa, #d9eff8) !important;
+  border-color: rgba(55, 145, 190, 0.25);
+  color: #28647b;
+}
+
+/* Progress track */
+html[data-theme="light"] .learning-page .document-card .document-progress-state i {
+  background: #c8ddef;
+}
+
+/* Progress fill */
+html[data-theme="light"] .learning-page .document-card .document-progress-state i b {
+  background: linear-gradient(90deg, #3998df, #65c9d5);
+}
+
+
+/* 2. Topic and concept tags */
+html[data-theme="light"] .learning-page .document-card .document-concepts li {
+  background: #edf5ff;
+  border: 1px solid rgba(75, 132, 190, 0.22);
+  color: #365b80;
+  font-weight: 700;
+}
+
+/* Extra topics badge */
+html[data-theme="light"] .learning-page .document-card .document-concepts li.more {
+  background: #e1efff;
+  border-color: rgba(63, 130, 195, 0.28);
+  color: #286ca8;
+}
+
+
+/* 3. Dark theme support */
+html[data-theme="dark"] .learning-page .document-card .document-progress-state {
+  background: linear-gradient(135deg, #1b3049, #203a56) !important;
+  border-color: rgba(100, 170, 235, 0.22);
+  color: #c5e3ff;
+}
+
+html[data-theme="dark"] .learning-page .document-card .document-concepts li {
+  background: #203650;
+  border-color: rgba(100, 170, 235, 0.22);
+  color: #c9e3ff;
+}
+
+html[data-theme="dark"] .learning-page .document-card .document-concepts li.more {
+  background: #254466;
+  color: #91d6ff;
+}
+/* Mobile - Featured Document Card Light Theme Fix */
+
+/* My Learning - Featured Document Card Light Theme Fix */
+/* Applies to desktop, tablet and mobile */
+
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.document-card {
+  background: linear-gradient(
+    145deg,
+    #ffffff,
+    #edf6ff,
+    #f5f9ff
+  ) !important;
+
+  border: 1px solid rgba(72, 128, 184, 0.22) !important;
+  color: #302738 !important;
+
+  box-shadow:
+    0 10px 28px rgba(69, 100, 140, 0.09),
+    inset 0 1px rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Document title */
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.document-card h3 {
+  color: #302738 !important;
+}
+
+/* Description */
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.document-subtitle {
+  color: #625a6c !important;
+}
+
+/* Document metadata */
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.document-meta,
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.uploaded-date {
+  color: #6f6578 !important;
+}
+
+/* Uploaded date divider */
+html[data-theme="light"]
+.learning-page
+.document-grid.is-featured
+.uploaded-date {
+  border-top-color: rgba(72, 128, 184, 0.15);
+}
+/* My Learning - Desktop Card Spacing Fix */
+
+@media (min-width: 1024px) {
+
+  /* Equal spacing and aligned card columns */
+  .learning-page .dashboard-two-col {
+    grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+    column-gap: 24px;
+    align-items: stretch;
+  }
+
+  /* Equal height cards within each row */
+  .learning-page .dashboard-two-col > .dashboard-section {
+    min-width: 0;
+    height: 100%;
+    margin-bottom: 0;
+    padding: 24px;
+  }
+
+  /* Space between the two dashboard rows */
+  .learning-page .dashboard-bottom {
+    margin-top: 24px;
+  }
+
+  /* Better spacing inside card headings */
+  .learning-page .dashboard-section-head {
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+}
+/* ======================================
+   MY LEARNING - MOBILE SPACING FIX
+====================================== */
+
+@media (max-width: 760px) {
+
+  /* Stack dashboard cards vertically */
+  .learning-page .dashboard-two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    width: 100%;
+  }
+
+  /* Space before the bottom sections */
+  .learning-page .dashboard-bottom {
+    margin-top: 16px;
+  }
+
+  /* Consistent card spacing */
+  .learning-page .dashboard-two-col > .dashboard-section {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 16px;
+  }
+
+  /* Section headings */
+  .learning-page .dashboard-section-head.compact-head {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .learning-page .dashboard-section-head.compact-head > div {
+    min-width: 0;
+  }
+
+  /* Empty state spacing */
+  .learning-page .dashboard-empty.compact {
+    width: 100%;
+    min-height: 0;
+    padding: 24px 16px;
+  }
+
+  /* Topic list spacing */
+  .learning-page .revise-list {
+    display: grid;
+    gap: 10px;
+  }
+
+  /* Individual topic card */
+  .learning-page .revise-item {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px 12px;
+    padding: 13px;
+  }
+
+  .learning-page .revise-topic-icon {
+    grid-column: 1;
+    grid-row: 1;
+    width: 36px;
+    height: 36px;
+  }
+
+  .learning-page .revise-topic-copy {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: auto;
+  }
+
+  .learning-page .revise-topic-copy b {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .learning-page .revise-topic-copy small {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .learning-page .review-topic {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    min-height: 40px;
+  }
 }

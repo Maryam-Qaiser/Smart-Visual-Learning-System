@@ -1,17 +1,38 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { getRobotMode, setRobotMode, subscribeRobotMode } from "../lib/robotState.js";
+import { Square, Volume2, VolumeX } from "lucide-react";
+import {
+  completeEntranceRotation,
+  enableRobotVoice,
+  getRobotMode,
+  registerRobotSpeaker,
+  resetDashboardEntrance,
+  setRobotMode,
+  setRobotVoiceMuted,
+  speakRobotLine,
+  startDashboardEntrance,
+  stopRobotSpeech,
+  stopRobotVoice,
+  subscribeRobotMode,
+  useRobotVoice,
+} from "../lib/robotState.js";
 import "./RobotMascot.css";
 
+// The bubble and the spoken voice always use the same string, so what you read is what you hear.
 function greetingFor(mode, name) {
   if (mode === "thinking") return "I’m working through your notes…";
-  if (mode === "welcoming") return "Great to see you, " + name + "!";
+  if (mode === "welcoming") return "Hello! Welcome back to Smart Visual Learning System.";
+  if (mode === "speaking") return "Ready to learn something new today?";
   if (mode === "explaining") return "Let’s make this easier to understand.";
   if (mode === "idle") return "Ready when you are.";
   return "Hi, " + name + "! 👋";
 }
+
+const spokenText = (text) => text.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, "").trim();
+const ENTRANCE_SPIN_SEC = 2.9; // one unhurried 360° turn
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 // Frame-rate independent smoothing (same feel at 30, 60 or 120 fps).
@@ -93,45 +114,108 @@ const pickGesture = (exclude) => {
   return pool[0];
 };
 
-function createRobot(scene, camera, renderer) {
-  const shell = new THREE.MeshPhysicalMaterial({
-    color: 0xf2efff,
-    metalness: 0.62,
-    roughness: 0.24,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.17,
+// Soft radial falloff used for the light that spills from the eyes onto the dark face panel (a 2D canvas, no extra WebGL context).
+function makeGlowTexture() {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.38, "rgba(255,255,255,.42)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// Small 2D-canvas decals (logo, book icons). They are drawn once, never touch WebGL, and are disposed with the robot.
+function makeDecalTexture(size, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  draw(canvas.getContext("2d"), size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function drawBookIcon(ctx, cx, cy, w, color, line) {
+  const h = w * 0.62;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, -h * 0.32);
+  ctx.quadraticCurveTo(-w * 0.25, -h * 0.62, -w * 0.5, -h * 0.4);
+  ctx.lineTo(-w * 0.5, h * 0.45);
+  ctx.quadraticCurveTo(-w * 0.25, h * 0.22, 0, h * 0.5);
+  ctx.quadraticCurveTo(w * 0.25, h * 0.22, w * 0.5, h * 0.45);
+  ctx.lineTo(w * 0.5, -h * 0.4);
+  ctx.quadraticCurveTo(w * 0.25, -h * 0.62, 0, -h * 0.32);
+  ctx.moveTo(0, -h * 0.32);
+  ctx.lineTo(0, h * 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function makeGlowDiscTexture() {
+  return makeDecalTexture(128, (ctx, s) => {
+    const gradient = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gradient.addColorStop(0, "rgba(170,120,255,.55)");
+    gradient.addColorStop(0.55, "rgba(120,200,255,.22)");
+    gradient.addColorStop(1, "rgba(120,200,255,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, s, s);
   });
-  const trim = new THREE.MeshPhysicalMaterial({
-    color: 0x8754e8,
-    metalness: 0.68,
-    roughness: 0.23,
-    clearcoat: 1,
-    emissive: 0x29105d,
-    emissiveIntensity: 0.32,
-  });
-  const dark = new THREE.MeshPhysicalMaterial({
-    color: 0x111427,
-    metalness: 0.48,
-    roughness: 0.18,
-    clearcoat: 1,
-    clearcoatRoughness: 0.1,
-  });
-  const joint = new THREE.MeshStandardMaterial({ color: 0x27253b, metalness: 0.75, roughness: 0.3 });
-  const cyan = new THREE.MeshStandardMaterial({
-    color: 0x60efff,
-    emissive: 0x00bde8,
-    emissiveIntensity: 1.8,
-    metalness: 0.2,
-    roughness: 0.22,
-  });
-  const eyeBlue = new THREE.MeshStandardMaterial({
-    color: 0x063c62,
-    emissive: 0x005ca8,
-    emissiveIntensity: 0.7,
-    metalness: 0.55,
-    roughness: 0.17,
-  });
-  const whiteGlow = new THREE.MeshBasicMaterial({ color: 0xd8ffff });
+}
+
+function createRobot(scene, camera, renderer, environment) {
+  const mats = [];
+  const track = (item) => { mats.push(item); return item; };
+
+  // Pearl-white shell, glossy purple trim, black glass visor.
+  const shell = track(new THREE.MeshPhysicalMaterial({ color: 0xf9f7ff, metalness: 0.38, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.12 }));
+  const trim = track(new THREE.MeshPhysicalMaterial({ color: 0x7a46d8, metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0x2a0f66, emissiveIntensity: 0.3 }));
+  const dark = track(new THREE.MeshPhysicalMaterial({ color: 0x07060d, metalness: 0.3, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.08 }));
+  const joint = track(new THREE.MeshStandardMaterial({ color: 0x5a36ad, metalness: 0.5, roughness: 0.28 }));
+  const cyan = track(new THREE.MeshStandardMaterial({ color: 0x60efff, emissive: 0x00bde8, emissiveIntensity: 1.8, metalness: 0.2, roughness: 0.22 }));
+  const eyeBlue = track(new THREE.MeshStandardMaterial({ color: 0x063c62, emissive: 0x0270c4, emissiveIntensity: 0.9, metalness: 0.55, roughness: 0.17 }));
+  const iris = track(new THREE.MeshStandardMaterial({ color: 0x001a2a, emissive: 0x16c8ff, emissiveIntensity: 1.2, metalness: 0.1, roughness: 0.2 }));
+  const whiteGlow = track(new THREE.MeshBasicMaterial({ color: 0xf2ffff }));
+  const mouthMat = track(new THREE.MeshStandardMaterial({ color: 0xf6b3ff, emissive: 0xd070ff, emissiveIntensity: 0.55, metalness: 0, roughness: 0.4, side: THREE.DoubleSide }));
+  const blushMat = track(new THREE.MeshStandardMaterial({ color: 0xb87aff, emissive: 0xa45cff, emissiveIntensity: 0.9, metalness: 0, roughness: 0.5 }));
+  const haloTexture = track(makeGlowTexture());
+  const halo = track(new THREE.MeshBasicMaterial({ map: haloTexture, color: 0x4fe6ff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const reflect = (material, intensity) => { material.envMap = environment; material.envMapIntensity = intensity; };
+  reflect(shell, 0.62);
+  reflect(trim, 0.7);
+  reflect(dark, 0.1);
+  reflect(joint, 0.35);
+  reflect(eyeBlue, 0.2);
+
+  // Decals: SVLS chest logo, white book icon for the earcups, light book icon for the tablet.
+  const logoTexture = track(makeDecalTexture(512, (ctx, s) => {
+    drawBookIcon(ctx, s / 2, s * 0.3, s * 0.64, "#6d3fc4", 24);
+    ctx.font = "900 138px 'Arial Black', Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#6d3fc4";
+    ctx.fillText("SVLS", s / 2, s * 0.74);
+  }));
+  const cupIconTexture = track(makeDecalTexture(256, (ctx, s) => drawBookIcon(ctx, s / 2, s / 2, s * 0.7, "#ffffff", 14)));
+  const tabletIconTexture = track(makeDecalTexture(256, (ctx, s) => drawBookIcon(ctx, s / 2, s / 2, s * 0.72, "#f4ecff", 14)));
+  const decal = (texture, opacity = 1) => track(new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }));
+  const logoMat = decal(logoTexture);
+  const cupIconMat = decal(cupIconTexture, 0.95);
+  const tabletIconMat = decal(tabletIconTexture, 0.95);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -140,30 +224,35 @@ function createRobot(scene, camera, renderer) {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, segments, Math.max(16, segments >> 1)), material);
     mesh.position.set(position[0], position[1], position[2]);
     mesh.scale.set(scale[0], scale[1], scale[2]);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
     parent.add(mesh);
     return mesh;
   };
-
   const roundedBox = (parent, position, size, radius, material, segments = 5) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(size[0], size[1], size[2], segments, radius), material);
     mesh.position.set(position[0], position[1], position[2]);
     parent.add(mesh);
     return mesh;
   };
-
-  const cylinderBetween = (parent, from, to, radius, material) => {
+  const cylinderBetween = (parent, from, to, radius, material, taper = 0.84) => {
     const start = new THREE.Vector3(from[0], from[1], from[2]);
     const end = new THREE.Vector3(to[0], to[1], to[2]);
     const direction = new THREE.Vector3().subVectors(end, start);
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 20, 1), material);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * taper, radius, direction.length(), 28, 1), material);
     mesh.position.copy(start).add(end).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     parent.add(mesh);
     return mesh;
   };
-
+  const capsuleBetween = (parent, from, to, radius, material) => {
+    const start = new THREE.Vector3(from[0], from[1], from[2]);
+    const end = new THREE.Vector3(to[0], to[1], to[2]);
+    const direction = new THREE.Vector3().subVectors(end, start);
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.001, direction.length() - radius * 2), 6, 14), material);
+    mesh.position.copy(start).add(end).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    parent.add(mesh);
+    return mesh;
+  };
   const tube = (parent, points, radius, material, segments = 28) => {
     const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(point[0], point[1], point[2])));
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 8, false), material);
@@ -171,113 +260,226 @@ function createRobot(scene, camera, renderer) {
     return mesh;
   };
 
+  /* ---------------- Head: wide pearl shell, black visor, headphones ---------------- */
   const head = new THREE.Group();
-  head.position.set(0, 0.76, 0);
+  head.position.set(0, 0.74, 0);
   root.add(head);
-  sphere(head, [0, 0, 0], [1.13, 0.91, 0.73], shell, 40);
-  roundedBox(head, [0, -0.04, 0.65], [1.76, 0.88, 0.2], 0.28, dark, 7);
-  roundedBox(head, [0, -0.5, 0.53], [1.58, 0.12, 0.17], 0.055, shell, 5);
-
-  // Side audio pods and their cyan/purple concentric details.
-  const antennas = [];
+  sphere(head, [0, 0, 0], [1.2, 0.98, 0.86], shell, 56);
+  sphere(head, [0, -0.02, 0.7], [1.02, 0.6, 0.2], trim, 44); // purple edge of the screen
+  sphere(head, [0, -0.02, 0.72], [0.98, 0.565, 0.2], dark, 44); // black glass visor
+  // Crown plate with a glowing strip.
+  const crown = roundedBox(head, [0, 0.93, 0.08], [0.5, 0.1, 0.22], 0.045, trim, 5);
+  crown.rotation.x = -0.12;
+  const crownGlow = roundedBox(head, [0, 0.9, 0.19], [0.34, 0.03, 0.04], 0.014, cyan, 3);
+  crownGlow.rotation.x = -0.12;
+  // Headband and big earcups with the book mark.
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.065, 14, 72, Math.PI), trim);
+  band.scale.set(1, 0.9, 1);
+  band.position.set(0, 0.02, -0.02);
+  head.add(band);
   [-1, 1].forEach((side) => {
-    sphere(head, [side * 1.05, -0.12, 0.03], [0.28, 0.4, 0.33], shell);
-    sphere(head, [side * 1.13, -0.12, 0.18], [0.2, 0.29, 0.18], trim);
-    const earRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 10, 32), cyan);
-    earRing.position.set(side * 1.15, -0.12, 0.33);
-    earRing.scale.set(0.78, 1.08, 1);
-    head.add(earRing);
-    const antenna = new THREE.Group();
-    antenna.position.set(side * 0.78, 0.74, 0.02);
-    head.add(antenna);
-    cylinderBetween(antenna, [0, 0, 0], [side * 0.1, 0.31, 0], 0.047, trim);
-    sphere(antenna, [side * 0.1, 0.36, 0], [0.105, 0.105, 0.105], cyan, 24);
-    antennas.push(antenna);
+    const cup = new THREE.Group();
+    cup.position.set(side * 1.25, -0.02, 0.1);
+    cup.rotation.y = -side * 0.72; // angled forward so the purple face and book mark read from the front
+    head.add(cup);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.22, 40), shell);
+    body.rotation.z = Math.PI / 2;
+    cup.add(body);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.07, 40), trim);
+    face.rotation.z = Math.PI / 2;
+    face.position.x = side * 0.12;
+    cup.add(face);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 12, 48), cyan);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = side * 0.115;
+    cup.add(ring);
+    const icon = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), cupIconMat);
+    icon.rotation.y = side * Math.PI / 2;
+    icon.position.x = side * 0.162;
+    cup.add(icon);
   });
 
+  /* ---------------- Face: big glossy eyes, brows, blush, open smile ---------------- */
   const eyes = [];
   const pupils = [];
+  const brows = [];
+  const haloGeometry = new THREE.PlaneGeometry(1.1, 1.2);
   [-1, 1].forEach((side) => {
     const eye = new THREE.Group();
-    eye.position.set(side * 0.39, 0.12, 0.785);
+    eye.position.set(side * 0.43, 0.04, 0.905);
     head.add(eye);
-    sphere(eye, [0, 0, 0], [0.225, 0.255, 0.065], eyeBlue, 28);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.038, 10, 32), cyan);
-    rim.scale.set(0.83, 1.05, 1);
+    const spill = new THREE.Mesh(haloGeometry, halo);
+    spill.position.z = -0.012;
+    spill.renderOrder = 1;
+    eye.add(spill);
+    sphere(eye, [0, 0, 0], [0.27, 0.285, 0.075], eyeBlue, 40);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.036, 12, 48), cyan);
+    rim.scale.set(0.96, 1.02, 1);
     eye.add(rim);
     const pupil = new THREE.Group();
     eye.add(pupil);
-    sphere(pupil, [0.018, -0.012, 0.046], [0.115, 0.15, 0.055], dark, 24);
-    sphere(pupil, [-0.055, 0.105, 0.103], [0.045, 0.045, 0.025], whiteGlow, 20);
+    sphere(pupil, [0.005, -0.01, 0.03], [0.205, 0.215, 0.05], iris, 32);
+    sphere(pupil, [0.01, -0.012, 0.055], [0.115, 0.125, 0.05], dark, 28);
+    sphere(eye, [-0.085, 0.095, 0.11], [0.062, 0.062, 0.03], whiteGlow, 20); // big catch-light
+    sphere(eye, [0.085, -0.09, 0.1], [0.03, 0.03, 0.02], whiteGlow, 14); // small catch-light
     eyes.push(eye);
     pupils.push(pupil);
+    // Brow: a thin glowing arc above the eye.
+    const browPoints = [[-0.17, -0.01, 0], [-0.06, 0.045, 0], [0.07, 0.055, 0], [0.18, 0.0, 0]].map(([x, y, z]) => [x * side, y, z]);
+    const brow = new THREE.Group();
+    brow.position.set(side * 0.43, 0.37, 0.86);
+    brow.userData = { y: 0.37, rz: side * 0.06, side };
+    brow.rotation.z = brow.userData.rz;
+    head.add(brow);
+    tube(brow, browPoints, 0.024, cyan, 16);
+    brows.push(brow);
+    // Blush: three short glowing slashes on each cheek.
+    [-1, 0, 1].forEach((n) => {
+      const blush = capsuleBetween(head, [side * (0.66 + n * 0.05) - 0.012, -0.275, 0.835], [side * (0.66 + n * 0.05) + 0.012, -0.33, 0.835], 0.013, blushMat);
+      blush.rotation.z += side * 0.25;
+    });
   });
-  const mouth = tube(head, [[-0.17, -0.28, 0.79], [-0.1, -0.35, 0.81], [0, -0.38, 0.82], [0.1, -0.35, 0.81], [0.17, -0.28, 0.79]], 0.022, cyan, 18);
+  // Open smile, hinged at its top edge so it opens downward when speaking.
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -0.285, 0.9);
+  head.add(mouth);
+  const smile = new THREE.Shape();
+  smile.moveTo(-0.17, 0);
+  smile.quadraticCurveTo(0, -0.035, 0.17, 0);
+  smile.bezierCurveTo(0.15, -0.19, -0.15, -0.19, -0.17, 0);
+  mouth.add(new THREE.Mesh(new THREE.ShapeGeometry(smile, 24), mouthMat));
 
-  // Flexible neck and rounded torso.
+  /* ---------------- Torso: pearl body, SVLS chest logo, glowing chest line ---------------- */
   const body = new THREE.Group();
   body.position.y = -0.67;
   root.add(body);
-  cylinderBetween(body, [0, 0.46, 0], [0, 0.67, 0], 0.26, joint);
-  sphere(body, [0, 0, 0], [0.73, 0.75, 0.56], shell, 36);
-  roundedBox(body, [0, 0.03, 0.5], [0.91, 0.66, 0.16], 0.24, shell, 6);
-  const chest = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.037, 10, 40), trim);
-  chest.position.set(0, 0.06, 0.605);
+  cylinderBetween(body, [0, 0.46, 0], [0, 0.68, 0], 0.24, joint);
+  sphere(body, [0, 0, 0], [0.72, 0.76, 0.54], shell, 48);
+  roundedBox(body, [0, 0.04, 0.52], [0.84, 0.62, 0.14], 0.065, shell, 6);
+  const chest = new THREE.Group();
+  chest.position.set(0, 0.07, 0.595);
   body.add(chest);
-  // Open-book mark built from two glowing page strokes.
-  tube(body, [[-0.16, -0.02, 0.63], [-0.16, 0.16, 0.63], [-0.02, 0.12, 0.64], [0, 0.07, 0.64], [0.02, 0.12, 0.64], [0.16, 0.16, 0.63], [0.16, -0.02, 0.63], [0.02, 0.02, 0.64], [0, 0.07, 0.64], [-0.02, 0.02, 0.64], [-0.16, -0.02, 0.63]], 0.014, cyan, 40);
-  sphere(body, [0, -0.35, 0.5], [0.42, 0.08, 0.08], trim, 24);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), logoMat);
+  chest.add(logo);
+  tube(body, [[-0.24, -0.2, 0.6], [-0.1, -0.29, 0.605], [0.1, -0.29, 0.605], [0.24, -0.2, 0.6]], 0.015, cyan, 24);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 12, 48), trim);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = -0.5;
+  belt.scale.set(1, 0.78, 1);
+  body.add(belt);
 
-  // Articulated arms. The viewer-right arm pivots at the shoulder for the greeting wave.
-  const makeArm = (side) => {
+  /* ---------------- Arms ---------------- */
+  const makeShoulder = (arm, side) => {
+    sphere(arm, [0, 0, 0], [0.26, 0.27, 0.26], joint, 28);
+    sphere(arm, [side * 0.02, 0.0, 0.02], [0.2, 0.22, 0.2], trim, 28);
+  };
+  // Viewer-right arm: the greeting wave arm, ending in an open, friendly hand.
+  const makeOpenArm = (side) => {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.65, 0.19, 0.02);
+    arm.position.set(side * 0.74, 0.2, 0.02);
     body.add(arm);
-    sphere(arm, [0, 0, 0], [0.25, 0.26, 0.25], trim, 24);
-    sphere(arm, [0, 0, 0.14], [0.16, 0.17, 0.15], shell, 24);
-    cylinderBetween(arm, [0, -0.05, 0], [side * 0.17, -0.32, 0.01], 0.14, shell);
-    sphere(arm, [side * 0.17, -0.32, 0.01], [0.17, 0.17, 0.17], joint, 24);
-    cylinderBetween(arm, [side * 0.17, -0.32, 0.01], [side * 0.3, -0.61, 0.07], 0.125, shell);
+    makeShoulder(arm, side);
+    cylinderBetween(arm, [0, -0.06, 0], [side * 0.17, -0.34, 0.02], 0.15, shell);
+    sphere(arm, [side * 0.17, -0.34, 0.02], [0.16, 0.16, 0.16], joint, 24);
+    cylinderBetween(arm, [side * 0.17, -0.34, 0.02], [side * 0.29, -0.62, 0.07], 0.14, shell);
+    cylinderBetween(arm, [side * 0.255, -0.55, 0.06], [side * 0.285, -0.63, 0.07], 0.158, trim, 1);
     const hand = new THREE.Group();
-    hand.position.set(side * 0.31, -0.68, 0.1);
+    hand.position.set(side * 0.3, -0.74, 0.1);
+    hand.scale.setScalar(1.2);
     arm.add(hand);
-    sphere(hand, [0, 0, 0], [0.17, 0.19, 0.14], shell, 24);
-    [-1, 0, 1].forEach((offset) => {
-      cylinderBetween(hand, [side * 0.03, 0.05, 0.05], [side * (0.13 + Math.abs(offset) * 0.045), 0.17 - Math.abs(offset) * 0.035, 0.06], 0.043, shell);
-      sphere(hand, [side * (0.13 + Math.abs(offset) * 0.045), 0.17 - Math.abs(offset) * 0.035, 0.06], [0.045, 0.05, 0.045], shell, 16);
+    sphere(hand, [0, 0, 0], [0.17, 0.2, 0.1], shell, 32);
+    [-1.5, -0.5, 0.5, 1.5].forEach((n) => {
+      capsuleBetween(hand, [n * 0.05, -0.12, 0.0], [n * 0.07, -0.27 + Math.abs(n) * 0.012, 0.01], 0.038, shell);
     });
-    sphere(hand, [-side * 0.12, -0.03, 0.1], [0.06, 0.11, 0.055], shell, 18);
+    capsuleBetween(hand, [-side * 0.11, -0.02, 0.02], [-side * 0.22, -0.1, 0.04], 0.04, shell);
     return { arm, hand };
   };
-  const leftArm = makeArm(-1);
-  const wavingArm = makeArm(1);
+  // Viewer-left arm: bent forward, holding the SVLS tablet.
+  const makeTabletArm = (side) => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.74, 0.2, 0.02);
+    body.add(arm);
+    makeShoulder(arm, side);
+    cylinderBetween(arm, [0, -0.06, 0], [side * 0.15, -0.34, 0.04], 0.15, shell);
+    sphere(arm, [side * 0.15, -0.34, 0.04], [0.16, 0.16, 0.16], joint, 24);
+    cylinderBetween(arm, [side * 0.15, -0.34, 0.04], [side * 0.1, -0.52, 0.42], 0.14, shell);
+    cylinderBetween(arm, [side * 0.105, -0.47, 0.34], [side * 0.098, -0.52, 0.42], 0.138, trim, 1);
+    const hand = new THREE.Group();
+    hand.position.set(side * 0.09, -0.57, 0.5);
+    arm.add(hand);
+    sphere(hand, [0, 0, 0], [0.18, 0.18, 0.17], shell, 32);
+    capsuleBetween(hand, [side * 0.1, 0.06, 0.1], [side * 0.03, 0.2, 0.15], 0.04, shell); // thumb over the tablet edge
+    const tablet = new THREE.Group();
+    tablet.position.set(-0.13, 0.22, -0.02);
+    tablet.rotation.set(-0.12, 0.42, 0.26);
+    hand.add(tablet);
+    roundedBox(tablet, [0, 0, 0], [0.54, 0.7, 0.07], 0.032, trim, 5);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.62), track(new THREE.MeshStandardMaterial({ color: 0x9a6cf0, emissive: 0x6d3fc4, emissiveIntensity: 0.35, metalness: 0.1, roughness: 0.3 })));
+    screen.position.z = 0.037;
+    tablet.add(screen);
+    const tabletIcon = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), tabletIconMat);
+    tabletIcon.position.z = 0.04;
+    tablet.add(tabletIcon);
+    const tabletGlow = roundedBox(tablet, [0, 0, 0.002], [0.57, 0.73, 0.04], 0.02, cyan, 3);
+    tabletGlow.scale.set(1, 1, 0.5);
+    return { arm, hand };
+  };
+  const leftArm = makeTabletArm(-1);
+  const wavingArm = makeOpenArm(1);
 
-  // Short articulated legs and magnetic-looking boots.
+  /* ---------------- Legs: sturdy limbs, purple side panels, big rounded boots ---------------- */
   const legs = [];
   [-1, 1].forEach((side) => {
     const leg = new THREE.Group();
-    leg.position.set(side * 0.36, -1.23, 0);
+    leg.position.set(side * 0.37, -1.25, 0);
     root.add(leg);
     legs.push(leg);
-    sphere(leg, [0, 0, 0], [0.25, 0.25, 0.27], trim, 24);
-    cylinderBetween(leg, [0, -0.06, 0], [side * 0.025, -0.48, 0], 0.17, shell);
-    sphere(leg, [side * 0.025, -0.48, 0.03], [0.18, 0.16, 0.19], joint, 22);
-    sphere(leg, [side * 0.04, -0.66, 0.13], [0.3, 0.21, 0.39], shell, 28);
-    roundedBox(leg, [side * 0.04, -0.79, 0.15], [0.56, 0.1, 0.65], 0.07, trim, 4);
+    sphere(leg, [0, 0, 0], [0.26, 0.25, 0.27], joint, 24);
+    cylinderBetween(leg, [0, -0.05, 0], [side * 0.03, -0.52, 0], 0.2, shell, 0.92);
+    sphere(leg, [side * 0.19, -0.28, 0.02], [0.05, 0.2, 0.11], trim, 20);
+    sphere(leg, [side * 0.03, -0.52, 0.02], [0.2, 0.17, 0.21], joint, 24);
+    sphere(leg, [side * 0.04, -0.74, 0.12], [0.36, 0.25, 0.44], shell, 44);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 12, 40), trim);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(side * 0.04, -0.6, 0.06);
+    cuff.scale.set(1, 1, 0.92);
+    leg.add(cuff);
+    sphere(leg, [side * 0.04, -0.9, 0.14], [0.35, 0.085, 0.43], trim, 36);
   });
 
-  // A few lightweight emissive motes rise around the character.
+  /* ---------------- A few soft motes, and the holographic platform ---------------- */
   const particles = [];
   const particleMaterials = [cyan, trim];
-  for (let index = 0; index < 10; index += 1) {
-    const material = particleMaterials[index % particleMaterials.length];
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.036 + (index % 3) * 0.012, 12, 8), material);
-    mesh.userData.phase = index * 0.91;
+  for (let index = 0; index < 4; index += 1) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.036 + (index % 3) * 0.012, 12, 8), particleMaterials[index % 2]);
+    mesh.userData.phase = index * 1.4;
     mesh.userData.side = index % 2 === 0 ? -1 : 1;
-    mesh.userData.radius = 1.18 + (index % 3) * 0.18;
+    mesh.userData.radius = 1.3 + (index % 3) * 0.18;
     root.add(mesh);
     particles.push(mesh);
   }
+
+  const platform = new THREE.Group();
+  scene.add(platform);
+  const platformSpin = new THREE.Group();
+  platform.add(platformSpin);
+  const discMat = track(new THREE.MeshBasicMaterial({ map: track(makeGlowDiscTexture()), transparent: true, depthWrite: false, toneMapped: false }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.9, 48), discMat);
+  disc.rotation.x = -Math.PI / 2;
+  disc.renderOrder = -2;
+  platform.add(disc);
+  const ringMat = (color, opacity) => track(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+  const ring = (inner, outer, material, start = 0, length = Math.PI * 2) => {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 96, 1, start, length), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = -1;
+    return mesh;
+  };
+  platform.add(ring(1.28, 1.31, ringMat(0x9fe9ff, 0.85)));
+  platform.add(ring(0.88, 0.9, ringMat(0xc6a3ff, 0.55)));
+  platformSpin.add(ring(1.5, 1.54, ringMat(0x7be7ff, 0.9), 0.2, 2.3));
+  platformSpin.add(ring(1.5, 1.54, ringMat(0xb58bff, 0.9), Math.PI + 0.2, 2.3));
+  platformSpin.add(ring(1.68, 1.7, ringMat(0xffffff, 0.4), 0.9, 1.2));
 
   const resize = (width, height) => {
     const safeWidth = Math.max(1, width);
@@ -285,55 +487,99 @@ function createRobot(scene, camera, renderer) {
     camera.aspect = safeWidth / safeHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(safeWidth, safeHeight, false);
-    const fit = Math.min(safeWidth / 250, safeHeight / 160, 1.08);
-    root.scale.setScalar(Math.max(0.68, fit));
+    const fit = Math.min(safeWidth / 260, safeHeight / 175, 0.95);
+    const scale = Math.max(0.62, fit);
+    root.scale.setScalar(scale);
+    platform.scale.setScalar(scale);
+    platform.position.y = -2.3 * scale;
   };
 
-  return { root, head, body, eyes, pupils, mouth, chest, antennas, leftArm, wavingArm, particles, legs, glow: cyan, resize, disposeMaterials: [shell, trim, dark, joint, cyan, eyeBlue, whiteGlow] };
+  return { root, head, body, eyes, pupils, brows, mouth, chest, antennas: [], leftArm, wavingArm, particles, legs, glow: cyan, irisMat: iris, haloMat: halo, platform, platformSpin, resize, disposeMaterials: mats };
+}
+
+function VoiceControls() {
+  const voice = useRobotVoice();
+  if (!voice.supported) return null;
+  const { muted, speaking, needsGesture } = voice;
+  return <div className={"svls-robot-voice" + (speaking ? " is-speaking" : "") + (muted ? " is-muted" : "")} role="group" aria-label="Robot voice">
+    {needsGesture && !muted && <button type="button" className="svls-voice-enable" onClick={enableRobotVoice}><Volume2 size={13} aria-hidden="true" />Enable voice</button>}
+    {speaking && <button type="button" className="svls-voice-btn" onClick={stopRobotVoice} aria-label="Stop speech" title="Stop speech"><Square size={11} aria-hidden="true" /></button>}
+    <button
+      type="button"
+      className="svls-voice-btn svls-voice-main"
+      onClick={() => setRobotVoiceMuted(!muted)}
+      aria-pressed={muted}
+      aria-label={muted ? "Unmute robot voice" : "Mute robot voice"}
+      title={muted ? "Unmute robot voice" : "Mute robot voice"}
+    >
+      {muted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+      {speaking && <span className="svls-voice-eq" aria-hidden="true"><i /><i /><i /></span>}
+    </button>
+  </div>;
 }
 
 export default function RobotMascot({ name = "Learner" }) {
   const prefersReducedMotion = useReducedMotion();
+  const initialReduced = Boolean(
+    prefersReducedMotion ?? (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
+  );
   const mountRef = useRef(null);
-  const modeRef = useRef("idle");
+  const modeRef = useRef(getRobotMode());
   const pointerRef = useRef({ x: 0, y: 0, at: -1e9, active: false });
   const hoverRef = useRef(false);
   const stageRef = useRef(null);
   const sceneControlsRef = useRef(null);
-  const reducedMotionRef = useRef(Boolean(prefersReducedMotion));
+  const reducedMotionRef = useRef(initialReduced);
+  const entranceCompletedRef = useRef(initialReduced);
+  const nameRef = useRef(name || "Learner");
+  const voiceSpeakingRef = useRef(false);
+  const voice = useRobotVoice();
   const [unavailable, setUnavailable] = useState(false);
-  // Load intro: one full turn, then the wave + "Hi". Skipped for reduced motion. Logic lives in refs; the state only drives the speech text.
-  const [intro, setIntro] = useState(() => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  const introActiveRef = useRef(intro);
-  const introDoneRef = useRef(null);
-  const [mode, setMode] = useState(() => {
-    const savedMode = getRobotMode();
-    return savedMode === "idle" ? (introActiveRef.current ? "idle" : "welcoming") : savedMode;
-  });
+  const [mode, setMode] = useState(() => getRobotMode());
+  // The bubble stays hidden while the robot does its opening turn; it appears with the greeting.
+  const [entranceCompleted, setEntranceCompleted] = useState(() => initialReduced || !["idle", "entrance_rotation"].includes(getRobotMode()));
 
-  introDoneRef.current = () => { introActiveRef.current = false; setIntro(false); setMode("waving"); };
+  useEffect(() => subscribeRobotMode((nextMode) => {
+    modeRef.current = nextMode;
+    setMode(nextMode);
+    if (nextMode === "entrance_rotation") {
+      entranceCompletedRef.current = false;
+      setEntranceCompleted(false);
+    } else if (nextMode === "welcoming" || nextMode === "speaking" || nextMode === "waving") {
+      entranceCompletedRef.current = true;
+      setEntranceCompleted(true);
+    }
+  }), []);
 
-  useEffect(() => subscribeRobotMode(setMode), []);
+  useEffect(() => { nameRef.current = name || "Learner"; }, [name]);
+  useEffect(() => { voiceSpeakingRef.current = voice.speaking; }, [voice.speaking]);
 
+  // robotState asks the mascot for each greeting line, so the bubble text and the spoken text are always the same string.
   useEffect(() => {
-    if (!introActiveRef.current && getRobotMode() === "idle") setRobotMode("welcoming", { durationMs: 2800 });
+    const unregister = registerRobotSpeaker((line) => speakRobotLine(spokenText(greetingFor(line, nameRef.current))));
+    return () => {
+      unregister();
+      stopRobotSpeech(); // leaving the Dashboard silences the robot (document narration is never touched)
+    };
+  }, []);
+
+  // Entrance: natural pose -> 360° turn -> greeting wave + voice -> idle. Runs once per mount (name changes do not restart it).
+  useEffect(() => {
+    entranceCompletedRef.current = initialReduced;
+    setEntranceCompleted(initialReduced);
+    startDashboardEntrance({ reducedMotion: initialReduced });
+    return () => { resetDashboardEntrance(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
-
-  useEffect(() => {
-    if (mode !== "waving" && mode !== "welcoming") return undefined;
-    const greetingMode = mode;
-    const timer = window.setTimeout(() => {
-      setMode((current) => current === greetingMode ? "idle" : current);
-    }, greetingMode === "welcoming" ? 2800 : 2400);
-    return () => window.clearTimeout(timer);
-  }, [mode, prefersReducedMotion]);
-
-  useEffect(() => {
-    reducedMotionRef.current = Boolean(prefersReducedMotion);
+    const reduced = Boolean(prefersReducedMotion);
+    reducedMotionRef.current = reduced;
+    if (reduced && !entranceCompletedRef.current && (modeRef.current === "idle" || modeRef.current === "entrance_rotation")) {
+      entranceCompletedRef.current = true;
+      setEntranceCompleted(true);
+      startDashboardEntrance({ reducedMotion: true });
+    }
     sceneControlsRef.current?.sync();
   }, [prefersReducedMotion]);
 
@@ -344,6 +590,8 @@ export default function RobotMascot({ name = "Learner" }) {
 
     let renderer;
     let robot;
+    let pmrem;
+    let envTarget;
     let observer;
     let rafId = null;
     let disposed = false;
@@ -360,7 +608,12 @@ export default function RobotMascot({ name = "Learner" }) {
       attention: 0,
       amp: 0,
       rootYaw: 0,
-      introDone: false,
+      entranceStart: -1,
+      entranceDone: false,
+      lastMode: "idle",
+      modeStart: 0,
+      waveAmp: 0,
+      happy: 0,
       gesture: null,
       lastGesture: "",
       nextGesture: 3.4,
@@ -386,6 +639,11 @@ export default function RobotMascot({ name = "Learner" }) {
     const animate = (t, dt, now) => {
       const mode = modeRef.current;
       const greeting = mode === "waving" || mode === "welcoming";
+      const inEntrance = mode === "entrance_rotation";
+      const speakingMode = mode === "speaking";
+      const talking = voiceSpeakingRef.current || speakingMode; // the mouth follows real audio when there is any
+      if (mode !== m.lastMode) { m.lastMode = mode; m.modeStart = t; }
+      const modeAge = t - m.modeStart;
       const hovering = hoverRef.current;
       m.hover = damp(m.hover, hovering ? 1 : 0, 4.5, dt);
       const hv = m.hover;
@@ -433,7 +691,7 @@ export default function RobotMascot({ name = "Learner" }) {
       let lookX = px * m.attention + m.wander.x * (1 - m.attention);
       let lookY = py * m.attention + m.wander.y * (1 - m.attention);
       if (mode === "thinking") { lookX = -0.4; lookY = -0.35; }
-      else if (greeting || introActiveRef.current) { lookX = 0; lookY = 0.05; } // eye contact while greeting
+      else if (greeting || inEntrance || speakingMode) { lookX = 0; lookY = 0.05; } // eye contact while greeting
       const eyeX = clamp((lookX + g.eyeX) * (1 - g.contact), -1.15, 1.15);
       const eyeY = clamp((lookY + g.eyeY) * (1 - g.contact), -1.15, 1.15);
       // Eyes move first, the head follows a beat later.
@@ -442,16 +700,20 @@ export default function RobotMascot({ name = "Learner" }) {
       m.look.x = damp(m.look.x, lookX, 3.2, dt);
       m.look.y = damp(m.look.y, lookY, 3.2, dt);
 
-      // --- Intro: a single eased 360° turn (with a small wind-up, lift and open arms), then hand over to the wave.
+      // --- Entrance: one slow eased 360° turn (small wind-up, gentle lift, arms opening a little), then hand over to the greeting.
       let spin = 0;
       let spinBob = 0;
       let introArm = 0;
-      if (introActiveRef.current) {
-        const p = clamp((t - 0.5) / 1.9, 0, 1);
-        spin = track(p, [[0, 0], [0.1, -0.04], [1, 1]]) * Math.PI * 2;
+      if (inEntrance) {
+        if (m.entranceStart < 0) m.entranceStart = t;
+        const p = clamp((t - m.entranceStart) / ENTRANCE_SPIN_SEC, 0, 1);
+        spin = track(p, [[0, 0], [0.08, -0.035], [1, 1]]) * Math.PI * 2;
         spinBob = Math.sin(p * Math.PI) * 0.12;
         introArm = Math.sin(p * Math.PI) * 0.35;
-        if (t >= 2.4 && !m.introDone) { m.introDone = true; introDoneRef.current?.(); }
+        if (p >= 1 && !m.entranceDone) { m.entranceDone = true; completeEntranceRotation(); }
+      } else {
+        m.entranceStart = -1;
+        m.entranceDone = false;
       }
 
       // --- Floating: separate clocks for lift, drift, sway and pitch so the motion never repeats in lockstep.
@@ -463,7 +725,7 @@ export default function RobotMascot({ name = "Learner" }) {
       const vx = Math.cos(fx) * 0.37 * 0.085;
       const { root, head, body } = robot;
       root.position.set(Math.sin(fx) * 0.085, y, 0);
-      m.rootYaw = damp(m.rootYaw, pause(Math.sin(t * 0.43)) * 0.3 + Math.sin(t * 0.9 + 0.5) * 0.05 + m.look.x * 0.1 + hv * 0.035 + g.rootYaw, 3, dt);
+      m.rootYaw = damp(m.rootYaw, (pause(Math.sin(t * 0.43)) * 0.3 + Math.sin(t * 0.9 + 0.5) * 0.05) * (0.2 + 0.8 * m.amp) + m.look.x * 0.1 + hv * 0.035 + g.rootYaw, 3, dt);
       root.rotation.y = m.rootYaw + spin;
       root.rotation.x = damp(root.rotation.x, m.look.y * 0.04 - vy * 0.2 + Math.sin(t * 0.58) * 0.07, 3, dt);
       root.rotation.z = damp(root.rotation.z, -vx * 3 + Math.sin(t * 0.5 + 0.3) * 0.05, 3, dt);
@@ -491,10 +753,13 @@ export default function RobotMascot({ name = "Learner" }) {
       body.rotation.x = damp(body.rotation.x, 0.012 + breath * 0.008 + Math.sin(t * 0.58 + 1) * 0.025 + hv * 0.025 + g.bodyLean, 3, dt);
       robot.chest.scale.setScalar(1 + breath * 0.02 + Math.sin(t * 2.1) * 0.012 + g.breath * 0.05 + (greeting ? 0.012 : 0));
       robot.glow.emissiveIntensity = 1.8 + breath * 0.1 + Math.sin(t * 2.1) * 0.05;
+      m.happy = damp(m.happy, greeting || speakingMode || hv > 0.5 ? 1 : 0, 6, dt);
+      robot.irisMat.emissiveIntensity = 1.2 + Math.sin(t * 2.3) * 0.12 + (talking ? 0.25 : 0) + (inEntrance ? 0.2 : 0);
+      robot.haloMat.opacity = 0.46 + Math.sin(t * 2.3 + 0.6) * 0.05 + m.happy * 0.06;
 
       // --- Head: damped springs give a slight lag and settle; head partly counter-rotates the body sway.
       const headYaw = spring(m.headYaw, pause(Math.sin(t * 0.5 + 0.7)) * 0.14 + m.look.x * (0.15 + hv * 0.05) + g.headYaw - m.rootYaw * 0.35, 26, 6.4, dt);
-      const headPitch = spring(m.headPitch, Math.sin(t * 0.52) * 0.05 + m.look.y * 0.11 + breath * 0.01 + (greeting ? 0.035 : 0) + hv * 0.03 + g.headPitch, 22, 6, dt);
+      const headPitch = spring(m.headPitch, Math.sin(t * 0.52) * 0.05 + m.look.y * 0.11 + breath * 0.01 + (greeting ? 0.035 : 0) + (talking ? Math.sin(t * 2.6) * 0.035 : 0) + hv * 0.03 + g.headPitch, 22, 6, dt);
       const rollTarget = mode === "thinking"
         ? -0.1 + Math.sin(t * 0.65) * 0.03
         : Math.sin(t * 0.45) * 0.05 + (greeting ? 0.045 : 0) - hv * 0.025 + g.headRoll;
@@ -511,16 +776,18 @@ export default function RobotMascot({ name = "Learner" }) {
       // --- Arms: independent sway, soft lag against the float, shoulders rise with the breath, plus gesture poses.
       const leftLag = spring(m.arms[0], -vy * 0.25 + Math.sin(t * 0.6 + 0.8) * 0.05 + g.armLx, 16, 3.4, dt);
       const rightLag = spring(m.arms[1], -vy * 0.25 + Math.sin(t * 0.67 + 2.1) * 0.05 + g.armRx, 16, 3.4, dt);
-      const leftZ = -0.04 + Math.sin(t * 0.85 + 1.4) * 0.08 + (mode === "explaining" ? -0.16 : 0) + g.armLz - introArm;
+      const leftZ = -0.04 + Math.sin(t * 0.85 + 1.4) * 0.08 + (mode === "explaining" ? -0.16 : speakingMode ? -0.12 : 0) + g.armLz - introArm;
       robot.leftArm.arm.rotation.z = damp(robot.leftArm.arm.rotation.z, leftZ, 5, dt);
       robot.leftArm.arm.rotation.x = leftLag + breath * 0.012;
       robot.leftArm.arm.position.y = 0.19 + Math.sin(t * 0.86 + 1.2) * 0.018 + breath * 0.008;
-      const waveTarget = greeting ? 2.1 : (mode === "explaining" ? -0.12 : 0.035 + hv * 0.125);
-      const waveJitter = greeting ? Math.sin(t * 7.2) * 0.14 : Math.sin(t * 0.8) * 0.07 + g.hand * Math.sin(t * 7.2) * 0.14;
+      // The wave starts at full energy and eases to a slower, smaller wave if the greeting line is long.
+      m.waveAmp = damp(m.waveAmp, greeting ? (modeAge < 2.6 ? 1 : 0.4) : 0, 3, dt);
+      const waveTarget = greeting ? 2.1 : speakingMode ? 0.5 + Math.sin(t * 1.7) * 0.05 : (mode === "explaining" ? -0.12 : 0.035 + hv * 0.125);
+      const waveJitter = greeting ? Math.sin(t * 7.2) * 0.14 * m.waveAmp : Math.sin(t * 0.8) * 0.07 + g.hand * Math.sin(t * 7.2) * 0.14;
       robot.wavingArm.arm.rotation.z = damp(robot.wavingArm.arm.rotation.z, waveTarget + waveJitter + g.armRz + introArm, 5.7, dt);
       robot.wavingArm.arm.rotation.x = rightLag + breath * 0.012;
       robot.wavingArm.arm.position.y = 0.19 + Math.sin(t * 0.86 + 0.4) * 0.018 + breath * 0.008;
-      robot.wavingArm.hand.rotation.z = greeting ? Math.sin(t * 7.2 + 0.5) * 0.25 : g.hand * Math.sin(t * 7.2 + 0.5) * 0.25;
+      robot.wavingArm.hand.rotation.z = greeting ? Math.sin(t * 7.2 + 0.5) * 0.25 * m.waveAmp : g.hand * Math.sin(t * 7.2 + 0.5) * 0.25;
 
       // --- Legs dangle weightlessly from the hips.
       robot.legs.forEach((leg, index) => {
@@ -547,7 +814,8 @@ export default function RobotMascot({ name = "Learner" }) {
       };
       const squint = 1 - hv * 0.05;
       robot.eyes.forEach((eye, index) => {
-        eye.scale.y = blinkScale(index * 0.045) * squint;
+        eye.scale.y = blinkScale(index * 0.045) * squint * (1 - 0.1 * m.happy); // happy eyes sit slightly lower and wider
+        eye.scale.x = 1 + 0.035 * m.happy;
         eye.rotation.y = m.eye.x * 0.16;
         eye.rotation.x = m.eye.y * 0.1;
       });
@@ -555,9 +823,16 @@ export default function RobotMascot({ name = "Learner" }) {
         pupil.position.x = Math.sin(t * 0.72 + index * 0.65) * 0.01 + m.eye.x * 0.04;
         pupil.position.y = Math.cos(t * 0.56 + index * 0.7) * 0.008 - m.eye.y * 0.028;
       });
-      const mouthTarget = mode === "thinking" ? 0.82 + Math.sin(t * 0.7) * 0.035 : greeting ? 1.1 : 1 + hv * 0.04 + g.hand * 0.08;
-      robot.mouth.scale.y = damp(robot.mouth.scale.y, mouthTarget, 7, dt);
+      const syllable = Math.abs(Math.sin(t * 9.5)) * (0.65 + 0.35 * Math.sin(t * 3.3));
+      const mouthTarget = talking ? 1.15 + syllable * 0.75 : mode === "thinking" ? 0.82 + Math.sin(t * 0.7) * 0.035 : greeting ? 1.1 : 1 + hv * 0.04 + g.hand * 0.08;
+      robot.mouth.scale.y = damp(robot.mouth.scale.y, mouthTarget, talking ? 16 : 7, dt);
+      robot.mouth.scale.x = damp(robot.mouth.scale.x, 1 + (talking ? 0.05 : 0) + m.happy * 0.08, 6, dt);
 
+      robot.platformSpin.rotation.y = t * 0.45; // slow turn of the holographic platform rings
+      robot.brows.forEach((brow) => {
+        brow.position.y = brow.userData.y + m.happy * 0.03 + (talking ? Math.max(0, Math.sin(t * 3.1)) * 0.012 : 0) + (mode === "thinking" ? 0.025 : 0);
+        brow.rotation.z = brow.userData.rz + (mode === "thinking" ? brow.userData.side * 0.12 : 0);
+      });
       robot.particles.forEach((particle, index) => {
         const angle = t * (0.5 + index * 0.02) + particle.userData.phase;
         particle.position.set(
@@ -591,7 +866,11 @@ export default function RobotMascot({ name = "Learner" }) {
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
     camera.position.set(0, 0.05, 8.8);
     camera.lookAt(0, -0.04, 0);
-    scene.add(new THREE.HemisphereLight(0xe7e4ff, 0x29203d, 2.1));
+    scene.add(new THREE.HemisphereLight(0xe7e4ff, 0x29203d, 1.5));
+    // Soft blue-violet edge light from behind separates the shoulders and head from the background and adds depth.
+    const rimLight = new THREE.DirectionalLight(0x9fd8ff, 1.2);
+    rimLight.position.set(3.2, 2.4, -3.4);
+    scene.add(rimLight);
     const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
     keyLight.position.set(-3.5, 4.4, 5);
     scene.add(keyLight);
@@ -609,10 +888,15 @@ export default function RobotMascot({ name = "Learner" }) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
       renderer.setClearColor(0x000000, 0);
+      // Generated in code (no image files): gives the pearl shell something to reflect.
+      pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnvironment = new RoomEnvironment();
+      envTarget = pmrem.fromScene(roomEnvironment, 0.04);
+      roomEnvironment.dispose();
       renderer.domElement.className = "svls-robot-webgl";
       renderer.domElement.setAttribute("aria-hidden", "true");
       mount.appendChild(renderer.domElement);
-      robot = createRobot(scene, camera, renderer);
+      robot = createRobot(scene, camera, renderer, envTarget.texture);
       const bounds = mount.getBoundingClientRect();
       robot.resize(bounds.width, bounds.height);
 
@@ -696,12 +980,15 @@ export default function RobotMascot({ name = "Learner" }) {
         robot.disposeMaterials.forEach((material) => material.dispose());
         robot = null;
       }
+      envTarget?.dispose();
+      pmrem?.dispose();
       if (renderer) {
         renderer.dispose();
         renderer.domElement.remove();
         renderer = null;
       }
       setUnavailable(true);
+      startDashboardEntrance({ reducedMotion: true }); // no 3D, but the greeting text and voice still run
     }
 
     return () => {
@@ -716,6 +1003,8 @@ export default function RobotMascot({ name = "Learner" }) {
         });
         robot.disposeMaterials.forEach((material) => material.dispose());
       }
+      envTarget?.dispose();
+      pmrem?.dispose();
       if (renderer) {
         renderer.dispose();
         renderer.forceContextLoss();
@@ -736,8 +1025,15 @@ export default function RobotMascot({ name = "Learner" }) {
     stageRef.current?.setAttribute("data-hovered", "false");
   };
 
-  const welcome = () => setRobotMode("welcoming", { durationMs: 2800 });
-  const message = intro ? "Initializing…" : greetingFor(mode, name || "Learner");
+  // A click is a user gesture, so it also unlocks speech if the browser blocked the automatic greeting.
+  const welcome = () => {
+    if (modeRef.current === "entrance_rotation") return;
+    if (voice.needsGesture && !voice.muted) { enableRobotVoice(); return; }
+    setRobotMode("waving", { durationMs: 2400, returnTo: "idle" });
+    speakRobotLine(spokenText(greetingFor("waving", name || "Learner")));
+  };
+  const showSpeech = (entranceCompleted && mode !== "entrance_rotation") || mode === "thinking" || mode === "explaining";
+  const message = showSpeech ? greetingFor(mode, name || "Learner") : "";
 
   return <div ref={stageRef} className={"svls-robot-stage is-" + mode}>
     <span className="svls-robot-aura" aria-hidden="true" />
@@ -756,9 +1052,10 @@ export default function RobotMascot({ name = "Learner" }) {
       <span className="svls-robot-art" ref={mountRef} aria-hidden="true" />
       {unavailable && <span className="svls-robot-unavailable">3D mascot is unavailable in this browser.</span>}
     </button>
-    <div className="svls-robot-speech" role="status" aria-live="polite" aria-atomic="true">
+    <VoiceControls />
+    <div className="svls-robot-speech" data-visible={showSpeech ? "true" : "false"} aria-hidden={showSpeech ? undefined : "true"} role="status" aria-live="polite" aria-atomic="true">
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span key={(intro ? "intro-" : mode + "-") + name} initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? undefined : { opacity: 0, y: -5 }} transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}>{message}</motion.span>
+        <motion.span key={mode + "-" + name} initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? undefined : { opacity: 0, y: -5 }} transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}>{message}</motion.span>
       </AnimatePresence>
     </div>
     <span className="svls-robot-spark robot-spark-one" aria-hidden="true">✦</span>

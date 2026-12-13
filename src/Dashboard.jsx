@@ -407,14 +407,7 @@ export default function Dashboard({ view = "dashboard" }) {
         <StatCard icon={Target} label="Learning progress" value={averageScore === null ? "No score yet" : averageScore + "%"} detail={averageScore === null ? "Take a quiz to see your progress" : "Average of saved quiz scores"} index={3} reduceMotion={reduceMotion} loading={dashboardDataLoading} sparkline={progressTrend}/>
       </section>
 
-      {latest && <motion.div className="dashboard-card-entry" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : 0.22 }}>
-        <section className="svls-continue" data-dashboard-tilt>
-        <div className="dashboard-card-glare" aria-hidden="true" />
-        <div className="svls-continue-icon"><BookOpen size={22}/></div>
-        <div className="svls-continue-copy"><span>CONTINUE WHERE YOU LEFT OFF</span><h2>{latest.title || latest.fileName}</h2><p>{latest.concepts?.length || latest.stats?.concepts || 0} key concepts · Last opened {formatDate(latest.lastAccessedAt || latest.uploadedAt, { month: "short", day: "numeric" })}</p></div>
-        <button className="svls-continue-button" type="button" onClick={continueLearning}><span className="dashboard-button-shine" aria-hidden="true" />Continue learning <ArrowRight size={16}/></button>
-        </section>
-      </motion.div>}
+      
 
       <div className="svls-dashboard-lower">
         <motion.div className="dashboard-card-entry" initial={reduceMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.35, delay: reduceMotion ? 0 : 0.27 }}>

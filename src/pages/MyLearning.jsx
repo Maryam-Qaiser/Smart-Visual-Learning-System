@@ -56,7 +56,7 @@ function DashboardFeedback({ message, details, onRetry, retrying }) {
     : String(message).length > 145
       ? "Some account learning data couldn’t be loaded. Your saved documents are still available."
       : String(message);
-
+/*
   return <div className="dashboard-feedback" role="alert">
     <span className="dashboard-feedback-icon"><AlertTriangle size={17} aria-hidden="true" /></span>
     <p>{friendly}</p>
@@ -66,7 +66,8 @@ function DashboardFeedback({ message, details, onRetry, retrying }) {
     {import.meta.env.DEV && raw !== friendly && <details className="dashboard-feedback-details">
       <summary>Details</summary><p>{raw}</p>
     </details>}
-  </div>;
+  </div>;*/
+  return null;
 }
 
 function handleDashboardPointerMove(event) {
@@ -310,7 +311,8 @@ export default function MyLearning() {
           {fileFilter !== "all" && <button type="button" className="filter-chip" onClick={() => setFileFilter("all")} aria-label={`Clear ${fileFilter.toUpperCase()} filter`}>{fileFilter.toUpperCase()} <X size={12} aria-hidden="true" /></button>}
         </div>}
       </div>}
-      {remoteLoading && displayDocuments.length === 0 ? <div className="dashboard-empty compact" role="status"><b>Loading your documents…</b></div> : remoteError && displayDocuments.length === 0 ? <div className="dashboard-empty compact"><b>Your library could not be loaded</b><p>Check your connection and try again.</p><button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={14}/></button></div> : displayDocuments.length === 0 ? <div className="dashboard-empty"><span><FileText size={22} /></span><b>Your library is ready for a first document</b><p>Upload lecture notes to save them here and return to their workspace later.</p><Link className="btn small" to="/upload"><UploadCloud size={14} />Upload New Document</Link></div>
+      {remoteLoading && displayDocuments.length === 0 ? <div className="dashboard-empty compact" role="status"><b>Loading your documents…</b></div> : remoteError && displayDocuments.length === 0 ? <div className="dashboard-empty compact"><b>Your library could not be loaded</b>
+      {/*<p>Check your connection and try again.</p><button type="button" className="text-action" onClick={()=>setRefreshKey(v=>v+1)}>Retry <ArrowRight size={14}/></button>*/}</div> : displayDocuments.length === 0 ? <div className="dashboard-empty"><span><FileText size={22} /></span><b>Your library is ready for a first document</b><p>Upload lecture notes to save them here and return to their workspace later.</p><Link className="btn small" to="/upload"><UploadCloud size={14} />Upload New Document</Link></div>
         : filteredDocuments.length === 0 ? <div className="dashboard-empty compact"><b>No documents match these filters</b><p>Try another title or file type.</p></div>
           : <div className={`document-grid${filteredDocuments.length === 1 ? " is-featured" : ""}`}>{filteredDocuments.map((item, index) => {
             const extension = fileType(item.fileName);
