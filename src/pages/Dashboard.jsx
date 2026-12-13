@@ -558,8 +558,8 @@ function weeklyScoreTrend(attempts) {
           reduceMotion={reduceMotion}
           loading={dashboardDataLoading}
           sparkline={progressTrend}
-          actionLabel={averageScore === null && !dashboardDataLoading ? (remoteError ? "Retry" : latest ? "Take a quiz" : "Upload notes") : null}
-          onAction={remoteError ? retryDashboardData : latest ? practiceQuiz : () => navigate("/upload")}
+          actionLabel={averageScore === null && !dashboardDataLoading ? (latest ? "Take a quiz" : "Upload notes") : null}
+          onAction={latest ? practiceQuiz : () => navigate("/upload")}
         />
       </section>
 
@@ -570,7 +570,8 @@ function weeklyScoreTrend(attempts) {
           <section className="svls-panel svls-recent-panel" data-dashboard-tilt aria-labelledby="svls-recent-title">
           <div className="dashboard-card-glare" aria-hidden="true" />
           <div className="svls-panel-heading"><div><span className="svls-kicker">PICK UP AGAIN</span><h2 id="svls-recent-title">Recent learning</h2><p>Your latest study materials are ready to reopen.</p></div><Link to="/my-learning" className="svls-view-all">View all <ArrowRight size={15}/></Link></div>
-          {dashboardDataLoading && recentDocuments.length === 0 ? <div className="svls-recent-skeleton-list" role="status" aria-label="Loading recent documents">{[0, 1, 2].map((item) => <div className="svls-recent-skeleton" key={item}><i /><span><b /><small /></span><em /></div>)}</div> : remoteError && recentDocuments.length === 0 ? <div className="svls-empty svls-sync-empty"><span className="svls-empty-icon"><AlertTriangle size={22}/></span><b>Your account learning is unavailable</b><p>Reconnect to load account data. Any documents saved in this browser remain available.</p><button className="svls-primary-button" type="button" onClick={retryDashboardData}><RotateCw size={15}/> Retry</button></div> : recentDocuments.length === 0 ? <div className="svls-empty"><span className="svls-empty-icon"><FileText size={23}/></span><b>Your learning space starts here</b><p>Upload lecture notes to turn them into visual learning materials.</p><Link className="svls-primary-button" to="/upload"><UploadCloud size={16}/> Upload a document</Link></div> : <div className="svls-recent-list">
+          {dashboardDataLoading && recentDocuments.length === 0 ? <div className="svls-recent-skeleton-list" role="status" aria-label="Loading recent documents">{[0, 1, 2].map((item) => <div className="svls-recent-skeleton" key={item}><i /><span><b /><small /></span><em /></div>)}</div> : remoteError && recentDocuments.length === 0 ? <div className="svls-empty svls-sync-empty"><span className="svls-empty-icon"><AlertTriangle size={22}/></span><b>Your account learning is unavailable</b><p>Reconnect to load account data. Any documents saved in this browser remain available.</p>
+          </div> : recentDocuments.length === 0 ? <div className="svls-empty"><span className="svls-empty-icon"><FileText size={23}/></span><b>Your learning space starts here</b><p>Upload lecture notes to turn them into visual learning materials.</p><Link className="svls-primary-button" to="/upload"><UploadCloud size={16}/> Upload a document</Link></div> : <div className="svls-recent-list">
             {recentDocuments.map((item) => {
               const ext = fileType(item.fileName);
               const sessions = displayAttempts.filter((attempt) => attempt.documentId === item.documentId);
@@ -596,7 +597,7 @@ function weeklyScoreTrend(attempts) {
               ? <div className="svls-progress-ring is-loading" role="status" aria-label="Loading learning progress"><div><span className="dashboard-ring-skeleton" /></div></div>
               : <div className={"svls-progress-ring" + (averageScore === null ? " is-empty" : "")} style={{"--progress": progressValue + "%"}}>
                 <div>{averageScore === null
-                  ? <><strong>{remoteError ? "Unavailable" : "No score yet"}</strong><span>{remoteError ? "Account offline" : "Learning progress"}</span></>
+                  ? <><strong>No quiz attempt</strong><span>Learning progress</span></>
                   : <><strong>{averageScore}%</strong><span>Average score</span></>}
                 </div>
               </div>}
@@ -606,7 +607,6 @@ function weeklyScoreTrend(attempts) {
               <div><i className="legend-green"/><span>Topics explored</span><b>{dashboardDataLoading ? <span className="dashboard-inline-skeleton" /> : topicsValue}</b></div>
             </div>
           </div>
-          {averageScore === null && !dashboardDataLoading && <div className="svls-progress-empty-state"><p>{remoteError ? "Your local learning stays available while account progress reconnects." : "Complete a document quiz to see your learning progress here."}</p><button className="svls-progress-cta" type="button" onClick={remoteError ? retryDashboardData : (latest ? practiceQuiz : () => navigate("/upload"))}>{remoteError ? "Retry" : (latest ? "Take a quiz" : "Upload notes")}</button></div>}
           <Link to="/my-learning" className="svls-progress-link">Explore my learning <ArrowRight size={15}/></Link>
           </section>
         </motion.div>

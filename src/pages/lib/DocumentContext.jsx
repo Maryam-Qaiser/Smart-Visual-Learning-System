@@ -8,6 +8,9 @@ import { setRobotMode } from "./robotState.js";
 
 /* Browser-side processing stays available even when account synchronization is unavailable. */
 const KEY = "svls.document.v1";
+// Temporarily hidden for Phase 1 submission. Restore when backend error UI is ready.
+// Set to true to show upload/sync/storage error text in the UI again.
+const SHOW_ERROR_MESSAGES = false;
 const Ctx = createContext(null);
 export const useDocument = () => useContext(Ctx);
 
@@ -217,7 +220,14 @@ export function DocumentProvider({ children }) {
 
   const visibleDoc = loadedScope === scope ? doc : null;
   const visibleDocuments = loadedScope === scope ? documents : [];
-  const value = useMemo(() => ({ doc: visibleDoc, documents: visibleDocuments, scopeReady: loadedScope === scope, status, storageWarning: loadedScope === scope ? storageWarning : "", openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning }), [visibleDoc, visibleDocuments, loadedScope, scope, status, storageWarning, openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning]);
+  // Temporarily hidden for Phase 1 submission. Restore when backend error UI is ready.
+  // Internal state (status.state, storageWarning) is untouched; only the text exposed to the UI is blanked.
+  const exposedStatus = SHOW_ERROR_MESSAGES ? status : (status.error ? { ...status, error: "" } : status);
+  const exposedWarning = SHOW_ERROR_MESSAGES && loadedScope === scope ? storageWarning : "";
+  // doc.syncWarning is also rendered by the UI; the stored/saved document keeps it, only the exposed copy is blanked.
+  const exposedDoc = useMemo(() => (SHOW_ERROR_MESSAGES || !visibleDoc?.syncWarning ? visibleDoc : { ...visibleDoc, syncWarning: "" }), [visibleDoc]);
+  const exposedDocuments = useMemo(() => (SHOW_ERROR_MESSAGES ? visibleDocuments : visibleDocuments.map((item) => (item?.syncWarning ? { ...item, syncWarning: "" } : item))), [visibleDocuments]);
+  const value = useMemo(() => ({ doc: exposedDoc, documents: exposedDocuments, scopeReady: loadedScope === scope, status: exposedStatus, storageWarning: exposedWarning, openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning }), [exposedDoc, exposedDocuments, loadedScope, scope, exposedStatus, exposedWarning, openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export { formatSize };

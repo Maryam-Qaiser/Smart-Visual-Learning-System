@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BrainCircuit, CheckCircle2, FileText, FlaskConical, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search, Sparkles } from "lucide-react";
 import ConceptGraph from "../ConceptGraph.jsx";
@@ -42,7 +42,42 @@ export default function LearningWorkspace({ analysis, headerExtra }) {
   const idx = ordered.findIndex((c) => c.id === selected?.id);
   const step = (d) => { if (ordered.length) setSelectedId(ordered[(idx + d + ordered.length) % ordered.length].id); };
   const isSample = analysis.source === "sample";
-  const setTool = (id) => setParams({ tab: id }, { replace: true });
+  const stageRef = useRef(null);
+  const toolsRef = useRef(null);
+  const pendingScroll = useRef(false);
+  const prefersReducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  /* Bring the selected tool's panel into view: centred when it fits below the sticky headers, otherwise
+     aligned just under them (offset comes from CSS scroll-margin-top). No scroll if it is already in place. */
+  const scrollToStage = () => {
+    const el = stageRef.current; if (!el) return;
+    pendingScroll.current = false;
+    const offset = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    const rect = el.getBoundingClientRect(); const vh = window.innerHeight;
+    const fits = rect.height <= vh - offset - 24;
+    const targetTop = fits ? Math.max(offset, (vh + offset - rect.height) / 2) : offset;
+    const delta = rect.top - targetTop;
+    if (Math.abs(delta) < 24) return;
+    window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  };
+  const setTool = (id, { scroll = true } = {}) => {
+    pendingScroll.current = scroll;
+    setParams({ tab: id }, { replace: true });
+    if (scroll && id === tool.id) scrollToStage(); // same tab clicked again: no re-render will follow
+  };
+  // Scroll after the new tool has rendered.
+  useEffect(() => {
+    if (!pendingScroll.current) return undefined;
+    const frame = requestAnimationFrame(scrollToStage);
+    return () => cancelAnimationFrame(frame);
+  }, [tool.id]);
+  // Keep the active tab visible inside the horizontally scrolling tab bar (without moving the page).
+  useEffect(() => {
+    const bar = toolsRef.current; const tab = bar?.querySelector(`[data-tool-tab="${tool.id}"]`);
+    if (!bar || !tab) return;
+    const b = bar.getBoundingClientRect(); const t = tab.getBoundingClientRect();
+    bar.scrollTo({ left: bar.scrollLeft + (t.left - b.left) - (bar.clientWidth - t.width) / 2, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [tool.id]);
 
 
 const handleToolTabKeyDown = (event, currentIndex) => {
@@ -73,7 +108,7 @@ const handleToolTabKeyDown = (event, currentIndex) => {
 
   const nextTool = TOOLS[nextIndex];
 
-  setTool(nextTool.id);
+  setTool(nextTool.id, { scroll: false });
 
   event.currentTarget.parentElement
     ?.querySelector(`[data-tool-tab="${nextTool.id}"]`)
@@ -110,7 +145,7 @@ const handleToolTabKeyDown = (event, currentIndex) => {
           </div>
         </div>
         
-<div className="ws-tools" role="tablist" aria-label="Learning tools">
+<div className="ws-tools" ref={toolsRef} role="tablist" aria-label="Learning tools">
   {TOOLS.map(({ id, label, icon: Icon }, index) => (
     <button
       key={id}
@@ -156,7 +191,7 @@ const handleToolTabKeyDown = (event, currentIndex) => {
           </div>
         </nav>}
 
-        <main className="ws-stage" id="ws-stage" role="tabpanel" aria-labelledby={`ws-tab-${tool.id}`}>
+        <main className="ws-stage" id="ws-stage" ref={stageRef} role="tabpanel" aria-labelledby={`ws-tab-${tool.id}`}>
           {isConceptMode && <div className="ws-stage-toolbar">
             <button type="button" className="ws-panel-toggle" onClick={() => setShowConcepts((v) => !v)} aria-expanded={showConcepts} aria-label={showConcepts ? "Hide concept navigation" : "Show concept navigation"}>{showConcepts ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}<span>{showConcepts ? "Hide concepts" : "Show concepts"}</span></button>
             <span className="ws-stage-context">{tool.id === "visual" ? "LEARNING CANVAS" : "CONCEPT RELATIONSHIPS"}</span>

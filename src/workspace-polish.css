@@ -189,7 +189,6 @@
 .ws-adaptive .ws-practice>.panel { background: rgba(17, 13, 24, .45); }
 .ws-adaptive .ws-practice .options button { border: 1px solid rgba(224, 211, 241, .12); }
 .ws-adaptive .ws-practice .options button:hover { border-color: rgba(181, 139, 245, .34); background: rgba(181, 139, 245, .08); }
-.ws-adaptive .ws-practice .flash { border-color: rgba(181, 139, 245, .22); background: linear-gradient(150deg, rgba(45, 32, 61, .9), rgba(24, 18, 34, .98)); }
 .demo-cta.wrap { width: min(1280px, calc(100% - 48px)); margin-block: 8px 52px; }
 
 @media (max-width: 1120px) {
@@ -383,4 +382,149 @@ html[data-theme="light"] .ws-adaptive :is(
   .ws-related button
 ):focus-visible {
   outline-color: #77529b;
+}
+
+
+/* ==========================================================================
+   Workspace scale: typography, contrast tokens, tabs, summary, flashcards, quiz, notice.
+   One token set per theme (dark default, light overrides tokens only). One mobile block at the end.
+   ========================================================================== */
+.ws-adaptive {
+  --ws-fs-title: clamp(21px, 2.2vw, 26px);
+  --ws-fs-section: 18px;
+  --ws-fs-card: 16px;
+  --ws-fs-body: 14px;
+  --ws-fs-support: 13px;
+  --ws-fs-label: 12px;
+  --ws-text: #f4eefa;
+  --ws-text-2: #d6cce2;
+  --ws-text-3: #bcb0cb;
+  --ws-line: rgba(224, 211, 241, .24);
+  --ws-card: rgba(255, 255, 255, .05);
+  --ws-score: #ffffff;
+  --ws-scroll-offset: 156px; /* sticky app bar + workspace bar */
+  max-width: 100%;
+  overflow-x: clip;
+}
+html[data-theme="light"] .ws-adaptive {
+  --ws-text: #241638;
+  --ws-text-2: #463a5a;
+  --ws-text-3: #5e5272;
+  --ws-line: rgba(70, 45, 110, .26);
+  --ws-card: rgba(90, 60, 150, .07);
+  --ws-score: #241638;
+}
+.ws-adaptive .ws-stage { scroll-margin-top: var(--ws-scroll-offset); }
+
+/* Tabs: single row, scroll sideways instead of clipping, equal heights */
+.ws-adaptive .ws-tools { max-width: 100%; scrollbar-width: none; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.ws-adaptive .ws-tools::-webkit-scrollbar { display: none; }
+.ws-adaptive .ws-tools button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: var(--ws-fs-support); line-height: 1; scroll-snap-align: center; }
+.ws-adaptive .ws-tools button svg { flex: none; }
+
+/* Type scale */
+.ws-adaptive :is(.ws-kicker, .ws-stage-context, .ws-docinfo small, .ws-concepts-heading small, .ws-explain header small, .ve-type, .ve-stage-meta, .ve-node small, .ve-evidence-root small, .ve-structure-root small, .ve-evidence-related > small, .ws-from b, .vp-status, .vp-note, .ws-chip, .ws-docinfo li, .ws-concept-index, .ws-panel-toggle, .cg-zoom, .ve-zoom span, .ws-summary-actions > span, .review-count, .qnum) { font-size: var(--ws-fs-label); }
+.ws-adaptive :is(.ws-kicker, .ws-stage-context, .ws-docinfo small, .ws-concepts-heading small, .ws-explain header small) { color: var(--ws-text-3); }
+.ws-adaptive .ws-doc-copy h1 { font-size: 15px; }
+.ws-adaptive :is(.ws-stage-head h2, .ws-focused-heading h2) { font-size: var(--ws-fs-title); line-height: 1.2; }
+.ws-adaptive :is(.ws-stage-head p, .ws-focused-heading p, .ve-engine-head p, .ve-no-evidence p, .ws-empty-concepts p) { font-size: var(--ws-fs-body); line-height: 1.6; color: var(--ws-text-2); }
+.ws-adaptive .ws-docinfo b { font-size: 15px; }
+.ws-adaptive :is(.ws-concepts button, .ws-seg button, .ws-related button, .ws-listen > b, .ws-related > b, .ws-stepper span, .vp-speed, .cg-matches button, .ve-controls span, .ve-note, .ws-no-match, .ve-evidence-related button, .ws-concept-search input, .cg-search input) { font-size: var(--ws-fs-support); }
+.ws-adaptive .ws-explain header h2 { font-size: 20px; }
+.ws-adaptive .ws-explain-body p { font-size: 15px; line-height: 1.7; color: var(--ws-text-2); }
+.ws-adaptive .ws-from p { font-size: 13.5px; color: var(--ws-text-2); }
+.ws-adaptive .ws-seg button { min-height: 40px; font-weight: 650; }
+.ws-adaptive .vp-play { font-size: 14px; }
+.ws-adaptive .ve-engine-head h3 { font-size: var(--ws-fs-section); }
+.ws-adaptive .ve-node span { font-size: var(--ws-fs-support); }
+.ws-adaptive .ws-concepts button { line-height: 1.35; }
+.ws-adaptive .ws-concepts-heading span { font-size: var(--ws-fs-label); }
+
+/* Smart summary */
+.ws-adaptive .ws-summary { gap: 10px; }
+.ws-adaptive .ws-summary-actions .btn { min-height: 40px; padding-inline: 14px; font-size: var(--ws-fs-support); }
+.ws-adaptive .ws-summary-actions > span { color: var(--ws-text-2); }
+.ws-adaptive .ws-summary .tabs { display: flex; gap: 6px; margin: 4px 0 0; padding: 0 0 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ws-line); }
+.ws-adaptive .ws-summary .tabs::-webkit-scrollbar { display: none; }
+.ws-adaptive .ws-summary .tabs button { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ws-text-2); font-size: var(--ws-fs-body); font-weight: 650; white-space: nowrap; cursor: pointer; }
+.ws-adaptive .ws-summary .tabs button.on { border-color: var(--ws-line); background: var(--ws-card); color: var(--ws-text); box-shadow: inset 0 -2px 0 rgba(181, 139, 245, .9); }
+.ws-adaptive .ws-summary-body h3 { font-size: var(--ws-fs-section); color: var(--ws-text); }
+.ws-adaptive .ws-lead { font-size: 16px; line-height: 1.7; color: var(--ws-text); }
+.ws-adaptive .ws-summary-body li { padding: 12px 14px; border: 1px solid var(--ws-line); border-radius: 12px; background: var(--ws-card); font-size: 15px; line-height: 1.6; color: var(--ws-text); }
+.ws-adaptive .ws-foot { font-size: var(--ws-fs-label); color: var(--ws-text-3); }
+
+/* Quiz & practice: shared panel structure */
+.ws-adaptive .ws-practice { align-items: stretch; }
+.ws-adaptive .ws-practice > .panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px; border-radius: 16px; }
+.ws-adaptive .ws-practice .practicehead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ws-adaptive .ws-practice .practicehead label { display: block; font-size: var(--ws-fs-label); font-weight: 750; letter-spacing: .12em; color: var(--ws-text-3); }
+.ws-adaptive .ws-practice .practicehead h3 { margin: 4px 0 0; font-size: var(--ws-fs-section); line-height: 1.25; color: var(--ws-text); }
+.ws-adaptive .ws-practice .practicehead small { font-size: var(--ws-fs-support); font-weight: 650; color: var(--ws-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Flashcard: both faces share one grid cell, so they always have identical dimensions */
+.ws-adaptive .ws-practice .flash { --flash-h: clamp(230px, 56vw, 280px); position: relative; display: block; box-sizing: border-box; width: 100%; max-width: none; height: auto; aspect-ratio: auto; justify-self: stretch; align-self: stretch; min-height: var(--flash-h); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: center; cursor: pointer; perspective: 1200px; -webkit-tap-highlight-color: transparent; }
+.ws-adaptive .ws-practice .flash-inner { position: relative; inset: auto; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: none; height: auto; min-height: var(--flash-h); transform-style: preserve-3d; transition: transform .5s cubic-bezier(.16, 1, .3, 1); }
+.ws-adaptive .ws-practice .flash.flipped .flash-inner { transform: rotateY(180deg); }
+.ws-adaptive .ws-practice .flash-face { position: relative; inset: auto; grid-area: 1 / 1; display: grid; max-width: none; height: auto; margin: 0; grid-template-rows: auto 1fr auto; justify-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-width: 0; padding: 16px 18px 14px; border: 1px solid rgba(181, 139, 245, .35); border-radius: 16px; background: linear-gradient(150deg, rgba(45, 32, 61, .95), rgba(24, 18, 34, .98)); color: #f4eefa; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.ws-adaptive .ws-practice .flash-face.back { transform: rotateY(180deg); }
+.ws-adaptive .ws-practice .flash-face.back { border-color: rgba(34, 211, 238, .5); background: linear-gradient(150deg, rgba(13, 72, 82, .96), rgba(9, 38, 48, .98)); color: #eafcff; }
+.ws-adaptive .ws-practice .flash-face.back small { color: #7be4f5; }
+.ws-adaptive .ws-practice .flash-face.back > span { color: #b5e6ee; }
+.ws-adaptive .ws-practice .flash-face small { font-size: var(--ws-fs-label); font-weight: 750; letter-spacing: .12em; color: #d3b8ff; }
+.ws-adaptive .ws-practice .flash-face b { align-self: center; justify-self: center; width: 100%; max-width: 100%; margin: 0; font: 650 clamp(17px, 4.8vw, 21px) / 1.4 var(--font-display); overflow-wrap: break-word; word-break: normal; }
+.ws-adaptive .ws-practice .flash-face > span { font-size: var(--ws-fs-label); color: #d2c6e0; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face { border-color: rgba(107, 63, 168, .35); background: linear-gradient(150deg, #f6f0fc, #ebe2f7); color: #241638; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face small { color: #6b3fa8; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face > span { color: #4d4260; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face.back { border-color: rgba(14, 107, 117, .45); background: linear-gradient(150deg, #e4f7f5, #d2eeee); color: #0b2f33; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face.back small { color: #0e6b75; }
+html[data-theme="light"] .ws-adaptive .ws-practice .flash-face.back > span { color: #25555b; }
+
+/* Flashcard controls: previous / flip / next grouped, bookmark / shuffle grouped; groups wrap as a unit */
+.ws-adaptive .ws-practice .flashnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.ws-adaptive .ws-practice .flashnav-main { display: flex; flex: 1 1 220px; align-items: center; gap: 8px; min-width: 0; }
+.ws-adaptive .ws-practice .flashnav-tools { display: flex; flex: none; gap: 8px; }
+.ws-adaptive .ws-practice .flashnav-main > .btn { flex: 1; min-height: 44px; padding: 0 12px; justify-content: center; font-size: 14px; white-space: nowrap; }
+.ws-adaptive .ws-practice .flashnav-main > button:not(.btn) { flex: 0 0 44px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ws-line); border-radius: 12px; background: var(--ws-card); color: var(--ws-text); cursor: pointer; }
+.ws-adaptive .ws-practice .review-count { color: var(--ws-text-2); }
+
+/* Quick quiz */
+.ws-adaptive .ws-practice .qbody h4 { margin: 4px 0 12px; font-size: 17px; line-height: 1.45; color: var(--ws-text); }
+.ws-adaptive .ws-practice .options { display: grid; gap: 8px; }
+.ws-adaptive .ws-practice .options button { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 12px 14px; font-size: 14.5px; line-height: 1.45; text-align: left; }
+.ws-adaptive .ws-practice .feedback { font-size: var(--ws-fs-support); line-height: 1.55; }
+.ws-adaptive .ws-practice .submit { min-height: 44px; font-size: 14px; }
+.ws-adaptive .ws-practice .quiz-result { display: grid; justify-items: center; gap: 12px; padding: 4px 0; text-align: center; }
+.ws-adaptive .ws-practice .quiz-result h4 { margin: 0; font: 700 clamp(20px, 5vw, 24px) / 1.2 var(--font-display); color: var(--ws-text); }
+.ws-adaptive .ws-practice .quiz-result p { margin: 0; font-size: 15px; color: var(--ws-text-2); }
+.ws-adaptive .ws-practice .quiz-result p b { font-weight: 800; color: var(--ws-text); }
+.ws-adaptive .ws-practice .ring-center { display: grid; justify-items: center; gap: 4px; line-height: 1; }
+.ws-adaptive .ws-practice .ring-score { font: 800 28px / 1 var(--font-display); letter-spacing: -.02em; color: var(--ws-score); }
+.ws-adaptive .ws-practice .ring-sub { font-size: var(--ws-fs-support); font-weight: 700; color: var(--ws-text-2); }
+.ws-adaptive .ws-practice .quiz-review { width: 100%; max-width: 480px; font-size: 14px; color: var(--ws-text-2); }
+.ws-adaptive .ws-practice .quiz-review summary { display: flex; align-items: center; min-height: 44px; border-color: var(--ws-line); font-weight: 650; color: var(--ws-text); }
+.ws-adaptive .ws-practice .quiz-review p { font-size: var(--ws-fs-support); color: var(--ws-text-2); }
+.ws-adaptive .ws-practice .quiz-result .btn { min-height: 44px; padding-inline: 24px; font-size: 14px; }
+
+/* Status notice shown above the workspace */
+.ws-notice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; width: min(1440px, calc(100% - 48px)); margin: 12px auto 0; padding: 12px 14px; border: 1px solid rgba(251, 191, 36, .5); border-radius: 12px; background: rgba(251, 191, 36, .1); color: #fde68a; font-size: var(--ws-fs-support, 13px); line-height: 1.55; }
+.ws-notice > svg { flex: none; margin-top: 2px; }
+.ws-notice p { flex: 1 1 0; min-width: 0; margin: 0; }
+.ws-notice details { flex-basis: 100%; padding-left: 27px; font-size: 12px; opacity: .9; }
+.ws-notice summary { cursor: pointer; }
+.ws-notice details p { margin-top: 4px; overflow-wrap: anywhere; }
+html[data-theme="light"] .ws-notice { border-color: rgba(180, 100, 0, .5); background: rgba(217, 119, 6, .12); color: #6b3500; }
+
+/* Mobile (single block) */
+@media (max-width: 760px) {
+  .ws-adaptive { --ws-scroll-offset: 84px; } /* app bar only; workspace bar is not sticky here */
+  .ws-notice { width: calc(100% - 32px); }
+  .ws-adaptive .ws-practice > .panel { padding: 14px; }
+  .ws-adaptive .ws-summary-body li { padding: 11px 12px; }
+  .ws-adaptive .ws-lead { font-size: 15.5px; }
+  /* 16px inputs stop iOS Safari from zooming the page on focus */
+  .ws-adaptive :is(.ws-concept-search input, .cg-search input) { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-adaptive .ws-practice .flash-inner { transition: none; }
 }

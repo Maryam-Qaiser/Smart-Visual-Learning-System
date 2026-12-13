@@ -215,9 +215,40 @@ export function DocumentProvider({ children }) {
     return true;
   }, [doc, reportSyncWarning]);
 
-  const visibleDoc = loadedScope === scope ? doc : null;
-  const visibleDocuments = loadedScope === scope ? documents : [];
-  const value = useMemo(() => ({ doc: visibleDoc, documents: visibleDocuments, scopeReady: loadedScope === scope, status, storageWarning: loadedScope === scope ? storageWarning : "", openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning }), [visibleDoc, visibleDocuments, loadedScope, scope, status, storageWarning, openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning]);
+  // Phase 1: hide technical error/warning text from the UI without changing
+  // the internal error handling, persistence, upload, or synchronization logic.
+  // The original messages remain available internally for debugging and recovery.
+  const visibleDoc = useMemo(() => {
+    if (loadedScope !== scope || !doc) return null;
+    return { ...doc, syncWarning: "" };
+  }, [loadedScope, scope, doc]);
+
+  const visibleDocuments = useMemo(() => {
+    if (loadedScope !== scope) return [];
+    return documents.map((document) => ({ ...document, syncWarning: "" }));
+  }, [loadedScope, scope, documents]);
+
+  // Keep the real status (including state and stage) but suppress its message.
+  const visibleStatus = useMemo(
+    () => status.error ? { ...status, error: "" } : status,
+    [status]
+  );
+
+  const value = useMemo(() => ({
+    doc: visibleDoc,
+    documents: visibleDocuments,
+    scopeReady: loadedScope === scope,
+    status: visibleStatus,
+    // Warning text is intentionally hidden from the Phase 1 frontend.
+    storageWarning: "",
+    openFile,
+    openSavedDocument,
+    loadDocumentById,
+    touchDocument,
+    deleteDocument,
+    clear,
+    reportSyncWarning,
+  }), [visibleDoc, visibleDocuments, loadedScope, scope, visibleStatus, openFile, openSavedDocument, loadDocumentById, touchDocument, deleteDocument, clear, reportSyncWarning]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export { formatSize };

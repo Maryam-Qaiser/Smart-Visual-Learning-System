@@ -11,19 +11,6 @@ export default function ExplainPanel({ concept, byId, onSelect, source }) {
   const reduceMotion = useReducedMotion();
   if (!concept) return null;
   const activeLevel = Math.max(0, LEVELS.findIndex(([id]) => id === level));
-  const moveLevelFocus = (event) => {
-    const currentIndex = LEVELS.findIndex(([id]) => id === level);
-    let nextIndex = currentIndex;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % LEVELS.length;
-    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + LEVELS.length) % LEVELS.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = LEVELS.length - 1;
-    else return;
-    event.preventDefault();
-    const nextLevel = LEVELS[nextIndex][0];
-    setLevel(nextLevel);
-    event.currentTarget.parentElement.querySelector(`#explanation-level-${nextLevel}`)?.focus();
-  };
   const text = concept[level] || concept.definition;
 
 const handleLevelTabKeyDown = (event, currentIndex) => {
