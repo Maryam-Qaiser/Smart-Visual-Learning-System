@@ -515,6 +515,16 @@ html[data-theme="light"] .ws-adaptive .ws-practice .flash-face.back > span { col
 .ws-notice details p { margin-top: 4px; overflow-wrap: anywhere; }
 html[data-theme="light"] .ws-notice { border-color: rgba(180, 100, 0, .5); background: rgba(217, 119, 6, .12); color: #6b3500; }
 
+/* Concept map toolbar: blue surface, white inputs in the light theme */
+html[data-theme="light"] .ws-adaptive .cg-controls { border-bottom-color: #b9cdee; background: #e3edfc; }
+html[data-theme="light"] .ws-adaptive :is(.cg-search, .cg-zoom, .cg-matches) { border-color: #a9c1e8; background: #ffffff; color: #2a4a7a; }
+html[data-theme="light"] .ws-adaptive .cg-search input { color: #1e3a5f; }
+html[data-theme="light"] .ws-adaptive .cg-search input::placeholder { color: #5a6f8f; }
+html[data-theme="light"] .ws-adaptive .cg-zoom button { color: #2a4a7a; }
+html[data-theme="light"] .ws-adaptive .cg-zoom button:hover { border-color: #7aa2e0; background: #e3edfc; color: #123a7a; }
+html[data-theme="light"] .ws-adaptive .cg-matches button { color: #1e3a5f; }
+html[data-theme="light"] .ws-adaptive .cg-matches button:hover { background: #e3edfc; }
+
 /* Mobile (single block) */
 @media (max-width: 760px) {
   .ws-adaptive { --ws-scroll-offset: 84px; } /* app bar only; workspace bar is not sticky here */
